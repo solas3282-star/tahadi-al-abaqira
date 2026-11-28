@@ -1,0 +1,8 @@
+name = "genius-community"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "genius-community"
+database_id = "ضع-المعرف-هنا"   # ينتج من الأمر: wrangler d1 create genius-community
