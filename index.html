@@ -3476,11 +3476,15 @@ home();
   window.admSubs2 = function (box) {
     box.innerHTML = '<div class="card" style="box-shadow:none;border:2px dashed #cbb8ec">' +
       '<div id="sbSum"><p class="note">جاري التحميل...</p></div>' +
+      '<h3 style="margin:10px 0 2px">📥 طلبات الاشتراك <span id="sbReqNew" style="display:none;background:#e53935;color:#fff;border-radius:99px;padding:1px 10px;font-size:.8em"></span></h3>' +
+      '<p class="note" style="margin:2px 0">الطلب بيوصلك هنا أول ما الطالب يدوس «إرسال». بعد ما تشوفي الدفع دوسي «تفعيل» والاشتراك بيتفعّل للطالب لوحده. وفي حالة تغيير الجهاز: «كود احتياطي».</p>' +
+      '<div id="sbReqSum" style="text-align:center"></div><div id="sbReqList"></div>' +
       '<h3 style="margin:8px 0 2px">💳 إعدادات الدفع والأسعار</h3>' +
       '<p class="note" style="margin:2px 0">الأرقام دي بتظهر للطلبة في صفحة العضوية الذهبية. غيّريها في أي وقت من هنا — بتتحدث عند كل الطلبة على طول. ولو عايزة تمسحي رقم: امسحيه من الخانة ودوسي حفظ.</p>' +
       '<p style="margin:6px 0"><label>رقم المحفظة (فودافون كاش وغيرها):<br><input id="sbW" dir="ltr" maxlength="16" placeholder="01XXXXXXXXX" style="' + inp('100%') + 'text-align:center"></label></p>' +
       '<p style="margin:6px 0;text-align:center;background:#f6f2ff;color:#3a2260;border-radius:12px;padding:8px"><label style="cursor:pointer;color:#3a2260"><input id="sbWS" type="checkbox" style="width:22px;height:22px;vertical-align:middle" onchange="sbWSt()"> <b>إظهار رقم المحفظة للطلبة</b></label><br><b id="sbWSt" style="display:inline-block;margin:4px 0;padding:2px 12px;border-radius:10px;background:#ffcdd2;color:#b71c1c">🔴 المحفظة مخفية عن الطلبة</b><br><span class="note" style="color:#5a4580">مقفول = الطلبة مايشوفوش المحفظة خالص. يظهر بس لو شغّلتي الزرار وكتبتي رقم.</span></p>' +
       '<p style="margin:6px 0"><label>واتساب استلام لقطات التحويل (بالكود الدولي من غير +):<br><input id="sbWA" dir="ltr" maxlength="15" placeholder="201XXXXXXXXX" style="' + inp('100%') + 'text-align:center"></label></p>' +
+      '<p style="margin:6px 0;text-align:center"><label>اسم الباقة الأولى: <input id="sbTM" maxlength="40" style="' + inp('170px') + '"></label> <label>اسم الباقة التانية: <input id="sbTY" maxlength="40" style="' + inp('170px') + '"></label></p>' +
       '<p style="margin:6px 0;text-align:center">الشهري: <input id="sbPM" type="number" min="1" style="' + inp('70px') + '"> جنيه / <input id="sbDM" type="number" min="1" style="' + inp('60px') + '"> يوم &nbsp;•&nbsp; الترم: <input id="sbPY" type="number" min="1" style="' + inp('70px') + '"> جنيه / <input id="sbDY" type="number" min="1" style="' + inp('60px') + '"> يوم</p>' +
       '<p style="text-align:center"><button class="btn" id="sbSave">💾 حفظ</button> <button class="btn alt" id="sbClear">🗑️ مسح الرقمين</button></p><p id="sbMsg" class="note" style="text-align:center;font-weight:800"></p>' +
       '<h3 style="margin:10px 0 2px">🎟️ توليد كود تفعيل</h3>' +
@@ -3503,8 +3507,8 @@ home();
         walletShow: document.getElementById('sbWS').checked,
         wa: document.getElementById('sbWA').value,
         plans: {
-          m: { price: +document.getElementById('sbPM').value, days: +document.getElementById('sbDM').value },
-          y: { price: +document.getElementById('sbPY').value, days: +document.getElementById('sbDY').value }
+          m: { t: document.getElementById('sbTM').value, price: +document.getElementById('sbPM').value, days: +document.getElementById('sbDM').value },
+          y: { t: document.getElementById('sbTY').value, price: +document.getElementById('sbPY').value, days: +document.getElementById('sbDY').value }
         }
       }, true).then(function (r) {
         if (r.status === 200 && r.data && r.data.ok) { m.style.color = '#1b5e20'; m.textContent = '✅ اتحفظ — ظهر للطلبة على طول.'; cfgSync(); }
@@ -3533,14 +3537,17 @@ home();
     };
     document.getElementById('sbReload').onclick = load;
 
-    function planT(k) { return k === 'm' ? 'شهري' : k === 'y' ? 'ترم' : 'هدية'; }
+    var sbNames = {}; function planT(k) { return sbNames[k] || (k === 'm' ? 'شهري' : k === 'y' ? 'الباقة الثانية' : 'هدية'); }
     function load() {
       L1.api('/api/admin/subs', undefined, true).then(function (r) {
         if (r.status !== 200 || !r.data) { document.getElementById('sbSum').innerHTML = '<p class="note">مفيش اتصال.</p>'; return; }
         var d = r.data, c = d.counts || {}, st = d.settings || {};
+        if (st.plans) { sbNames = { m: st.plans.m.t, y: st.plans.y.t }; }
         document.getElementById('sbW').value = st.wallet || '';
         document.getElementById('sbWS').checked = !!st.walletShow; window.sbWSt();
         document.getElementById('sbWA').value = st.wa || '';
+        document.getElementById('sbTM').value = (st.plans && st.plans.m.t) || 'الاشتراك الشهري';
+        document.getElementById('sbTY').value = (st.plans && st.plans.y.t) || 'اشتراك الترم';
         document.getElementById('sbPM').value = (st.plans && st.plans.m.price) || 39;
         document.getElementById('sbDM').value = (st.plans && st.plans.m.days) || 30;
         document.getElementById('sbPY').value = (st.plans && st.plans.y.price) || 299;
@@ -3562,7 +3569,7 @@ home();
           var on = s2.sub_until > now;
           return '<div style="border-top:1px dashed #cbb8ec;padding:6px 0"><b>' + escH(s2.name) + '</b> <span dir="ltr">' + escH(s2.phone) + '</span><br>' +
             '<small class="note">' + planT(s2.sub_plan) + ' • ' + (on ? '<span style="color:#1b5e20">فعّال حتى ' : '<span style="color:#b71c1c">انتهى في ') + new Date(s2.sub_until).toLocaleDateString('ar-EG') + '</span></small><br>' +
-            '<button class="sm" data-grant="' + i + '">🎁 +٣٠ يوم</button> ' + (on ? '<button class="sm" style="background:#fdecea;border-color:#f2b8b5;color:#b71c1c" data-stop="' + i + '">إيقاف الاشتراك</button>' : '') + '</div>';
+            '<span dir="ltr" class="note">' + escH(s2.scode || '') + '</span> <button class="sm" data-grant="' + i + '">🎁 +٣٠ يوم</button> ' + (on && s2.scode ? '<button class="sm" data-xfer="' + i + '">🔁 نقل لجهاز جديد</button> ' : '') + (on ? '<button class="sm" style="background:#fdecea;border-color:#f2b8b5;color:#b71c1c" data-stop="' + i + '">إيقاف الاشتراك</button>' : '') + '</div>';
         }).join('');
         document.getElementById('sbList').innerHTML =
           '<h4 style="margin:8px 0 2px">الأكواد (' + Ar((d.codes || []).length) + ')</h4>' + (codes || '<p class="note">لا أكواد بعد.</p>') +
@@ -3580,6 +3587,15 @@ home();
             L1.api('/api/admin/sub/grant', { sid: s2.id, plan: 'gift', days: 30 }, true).then(function (x) { if (x.status === 200) load(); });
           };
         });
+        [].forEach.call(document.querySelectorAll('#sbList [data-xfer]'), function (b) {
+          b.onclick = function () {
+            var s2 = d.students[+b.getAttribute('data-xfer')];
+            var to = prompt('اكتبي كود الطالب الجديد (S-XXXX-XXXX) اللي الطالب بعتهولك من جهازه الجديد:');
+            if (!to) return;
+            if (!confirm('نقل اشتراك ' + s2.name + ' (' + s2.scode + ') إلى ' + to.toUpperCase() + '؟ الاشتراك هيتقفل على الجهاز القديم.')) return;
+            L1.api('/api/admin/sub/transfer', { from: s2.scode, to: to }, true).then(function (x) { if (x.status === 200) { alert('اتنقل ✅'); load(); } else alert('الكود الجديد مش موجود أو الاشتراك مش فعّال.'); });
+          };
+        });
         [].forEach.call(document.querySelectorAll('#sbList [data-stop]'), function (b) {
           b.onclick = function () {
             var s2 = d.students[+b.getAttribute('data-stop')];
@@ -3589,6 +3605,45 @@ home();
         });
       });
     }
+
+    var sbSeen = null, sbTimer = null;
+    function stT(s2) { return s2 === 'pending' ? '<span class="bj-badge" style="background:#fff3e0;color:#7a5200">⏳ قيد الانتظار</span>' : s2 === 'paid' ? '<span class="bj-badge" style="background:#e3f2fd;color:#0d47a1">💰 تم الدفع (كود جاهز)</span>' : s2 === 'activated' ? '<span class="bj-badge" style="background:#e8f5e9;color:#1b5e20">✅ تم التفعيل</span>' : s2 === 'ended' ? '<span class="bj-badge" style="background:#eceff1;color:#37474f">⏹ الاشتراك اتلغى</span>' : '<span class="bj-badge" style="background:#ffebee;color:#b71c1c">⛔ ملغي</span>'; }
+    function loadReq() {
+      if (!document.getElementById('sbReqList')) { if (sbTimer) { clearInterval(sbTimer); sbTimer = null; } return; }
+      L1.api('/api/admin/requests', undefined, true).then(function (r) {
+        var box = document.getElementById('sbReqList'); if (!box || r.status !== 200 || !r.data) return;
+        var d = r.data, c = d.counts || {}, rs = d.requests || [];
+        document.getElementById('sbReqSum').innerHTML = '<span class="bj-badge">⏳ قيد الانتظار: ' + Ar(c.pending || 0) + '</span> <span class="bj-badge">💰 تم الدفع: ' + Ar(c.paid || 0) + '</span> <span class="bj-badge">✅ تم التفعيل: ' + Ar(c.activated || 0) + '</span>';
+        var ids = rs.map(function (x) { return x.id; });
+        var nw = sbSeen ? rs.filter(function (x) { return x.status === 'pending' && sbSeen.indexOf(x.id) < 0; }).length : 0;
+        var bd = document.getElementById('sbReqNew');
+        if (nw) { bd.style.display = ''; bd.textContent = 'جديد: ' + Ar(nw); try { snd('part'); } catch (e) {} } else if (sbSeen) { /* keep until reload */ }
+        sbSeen = ids;
+        box.innerHTML = rs.map(function (x, i) {
+          var acts = '';
+          if (x.status === 'pending' || x.status === 'paid') {
+            acts = '<button class="sm" style="background:#e8f5e9;border-color:#37d67a;color:#1b5e20;font-weight:800" data-ract="' + i + '">✔ تفعيل</button> ' +
+              (x.status === 'pending' ? '<button class="sm" data-rpaid="' + i + '">🎟️ كود احتياطي</button> ' : '') +
+              '<button class="sm" style="background:#fdecea;border-color:#f2b8b5;color:#b71c1c" data-rcan="' + i + '">إلغاء</button>';
+          }
+          if (x.status === 'activated') {
+            acts = '<button class="sm" style="background:#e3f2fd;border-color:#64b5f6;color:#0d47a1;font-weight:800" data-rext="' + i + '">➕ تمديد</button> ' +
+              '<button class="sm" style="background:#fdecea;border-color:#e57373;color:#b71c1c;font-weight:800" data-rend="' + i + '">⛔ إلغاء الاشتراك</button>';
+          }
+          var codeLine = x.code ? '<br><b dir="ltr">' + x.code + '</b> ' + (x.used_at ? '<small class="note">(مستخدم)</small>' : x.revoked ? '<small class="note">(ملغي)</small>' : '<button class="sm" data-rcopy="' + i + '">📋 نسخ رسالة الكود</button>') : '';
+          return '<div style="border-top:1px dashed #cbb8ec;padding:6px 0"><b>' + escH(x.name || 'بدون اسم') + '</b> <span dir="ltr" class="note">' + escH(x.scode) + '</span><br>' +
+            '<small class="note">' + planT(x.plan) + ' • ' + Ar(x.price) + ' جنيه • ' + Ar(x.days) + ' يوم • ' + new Date(x.created_at).toLocaleString('ar-EG') + '</small><br>' + stT(x.status) + codeLine + '<br>' + acts + '</div>';
+        }).join('') || '<p class="note">مفيش طلبات لسه.</p>';
+        var act2 = function (path, i, conf) { var x = rs[i]; if (conf && !confirm(conf)) return; L1.api(path, { id: x.id }, true).then(function (z) { if (z.status === 200) { bd.style.display = 'none'; loadReq(); load(); } else alert('ماتمّتش العملية.'); }); };
+        [].forEach.call(box.querySelectorAll('[data-ract]'), function (b) { b.onclick = function () { var x = rs[+b.getAttribute('data-ract')]; act2('/api/admin/request/activate', +b.getAttribute('data-ract'), 'تفعيل ' + planT(x.plan) + ' للطالب ' + (x.name || x.scode) + '؟ اتأكدتي من الدفع؟'); }; });
+        [].forEach.call(box.querySelectorAll('[data-rend]'), function (b) { b.onclick = function () { var x = rs[+b.getAttribute('data-rend')]; act2('/api/admin/request/end', +b.getAttribute('data-rend'), 'إلغاء اشتراك ' + (x.name || x.scode) + '؟ هيرجع مجاني (أول درسين بس) فورًا.'); }; });
+        [].forEach.call(box.querySelectorAll('[data-rext]'), function (b) { b.onclick = function () { var x = rs[+b.getAttribute('data-rext')]; var v = prompt('تمديد اشتراك ' + (x.name || x.scode) + ' كام يوم؟', String(x.days || 30)); if (v === null) return; var dd = parseInt(v, 10); if (!(dd > 0 && dd <= 3660)) { alert('اكتبي رقم أيام صحيح.'); return; } L1.api('/api/admin/request/extend', { id: x.id, days: dd }, true).then(function (z) { if (z.status === 200) { loadReq(); load(); alert('اتمدّد ' + dd + ' يوم ✓'); } else alert('ماتمّتش العملية.'); }); }; });
+        [].forEach.call(box.querySelectorAll('[data-rpaid]'), function (b) { b.onclick = function () { act2('/api/admin/request/paid', +b.getAttribute('data-rpaid')); }; });
+        [].forEach.call(box.querySelectorAll('[data-rcan]'), function (b) { b.onclick = function () { act2('/api/admin/request/cancel', +b.getAttribute('data-rcan'), 'إلغاء الطلب ده؟'); }; });
+        [].forEach.call(box.querySelectorAll('[data-rcopy]'), function (b) { b.onclick = function () { var x = rs[+b.getAttribute('data-rcopy')]; var t = 'أهلاً! تم تأكيد الدفع. كود تفعيل اشتراكك: ' + x.code + '\nادخله من اللعبة: العضوية الذهبية ← عندي كود تفعيل.'; try { navigator.clipboard.writeText(t); b.textContent = '✅ اتنسخت'; } catch (e) { prompt('انسخي الرسالة', t); } }; });
+      });
+    }
+    loadReq(); sbTimer = setInterval(loadReq, 20000);
     load();
   };
 
@@ -3998,7 +4053,7 @@ home();
    بدون تسجيل ولا حسابات ولا دفع أونلاين. التواصل مع ميس سالي على واتساب.
    رقم الواتساب/المحفظة/إظهار المحفظة بتتغير من لوحة المعلّمة (من السيرفر). */
 (function () {
-  var APIB = (typeof API_BASE !== 'undefined' && API_BASE) || '';
+  var APIB = 'https://tahadi-api.solas3282.workers.dev';
   var CF = null;
   try { var c0 = JSON.parse(localStorage.getItem('gq_gsub') || 'null'); if (c0) CF = c0; } catch (e) {}
   function getCfg() {
@@ -4126,6 +4181,191 @@ home();
     var t = Date.now(); tapN = (t - tapT < 1500) ? tapN + 1 : 1; tapT = t;
     if (tapN >= 5) { tapN = 0; try { window.admOpen(); } catch (e) {} }
   }, true);
+})();
+
+</script>
+<script>
+/* ===== طبقة طلب الاشتراك وكود التفعيل (نسخة تجريبية) =====
+   الطلب يوصل لميس سالي من داخل اللعبة بدون واتساب. الاشتراك يتحقق من السيرفر. */
+(function () {
+  var API = 'https://tahadi-api.solas3282.workers.dev';
+  var K_TOK = 'gq_dtok', K_ENT = 'gq_ent';
+  var CFG2 = null, ME = null, pollT = null;
+  function eh(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
+  function ar(n) { try { return A(n); } catch (e) { return String(n); } }
+  function fd(ms) { return new Date(ms).toLocaleDateString('ar-EG', { day: 'numeric', month: 'long', year: 'numeric' }); }
+  function tok() { try { return localStorage.getItem(K_TOK) || ''; } catch (e) { return ''; } }
+  function ent() { try { return JSON.parse(localStorage.getItem(K_ENT) || 'null') || { until: 0 }; } catch (e) { return { until: 0 }; } }
+  function setEnt(d) { try { localStorage.setItem(K_ENT, JSON.stringify({ until: d.until || 0, plan: d.plan || '' })); } catch (e) {} }
+  function call(path, method, body, withTok) {
+    var h = { 'content-type': 'application/json' };
+    if (withTok && tok()) h.authorization = 'Bearer ' + tok();
+    return fetch(API + path, { method: method, headers: h, body: body ? JSON.stringify(body) : undefined, cache: 'no-store' })
+      .then(function (r) { return r.json().then(function (d) { d._s = r.status; return d; }); });
+  }
+  function loadCfg() {
+    return call('/api/sub/info', 'GET').then(function (d) { if (d && d.ok) CFG2 = d; return CFG2; }).catch(function () { return CFG2; });
+  }
+  function plansOf() { return (CFG2 && CFG2.plans) || { m: { t: 'الاشتراك الشهري', price: 39, days: 30 }, y: { t: 'اشتراك ٣ شهور', price: 99, days: 90 } }; }
+
+  /* الاشتراك الفعلي: القيمة المحفوظة بتتحدّث من السيرفر فقط (تفعيل أو مزامنة) */
+  window.subActive = function () { return Number(ent().until || 0) > Date.now(); };
+
+  function syncMe() {
+    if (!tok()) return Promise.resolve(null);
+    return call('/api/sub/me', 'GET', null, true).then(function (d) {
+      if (d && d.ok) {
+        var was = window.subActive();
+        ME = d; setEnt({ until: d.active ? d.until : 0, plan: d.plan });
+        if (was !== !!d.active) { try { if (document.querySelector('.worlds') && typeof window.home === 'function') window.home(); } catch (e) {} }
+        return d;
+      }
+      if (d && d._s === 401) { setEnt({ until: 0 }); }
+      return null;
+    }).catch(function () { return null; });
+  }
+  function ensureDevice() {
+    if (tok()) return Promise.resolve(true);
+    var g = 'g2'; try { g = S.grade || 'g2'; } catch (e) {}
+    return call('/api/sub/device', 'POST', { grade: g }).then(function (d) {
+      if (d && d.ok && d.token) { try { localStorage.setItem(K_TOK, d.token); } catch (e) {} return true; }
+      return false;
+    }).catch(function () { return false; });
+  }
+  function stopPoll() { if (pollT) { clearInterval(pollT); pollT = null; } }
+  function startPoll(render) {
+    stopPoll();
+    pollT = setInterval(function () {
+      if (!(S.pg === 'sub' || S.pg === 'subreq')) { stopPoll(); return; }
+      syncMe().then(function (d) { if (d && d.active) { stopPoll(); render(); } });
+    }, 12000);
+  }
+  var ERR = {
+    bad_code: 'الكود غلط أو مش شغال. اتأكد منه أو كلّم ميس سالي.',
+    used: 'الكود ده اتستخدم قبل كده.',
+    wrong_account: 'الكود ده مربوط بحساب طالب تاني.',
+    locked: 'محاولات غلط كتير. جرّب تاني بعد ساعة.',
+    rate: 'استنى شوية وجرّب تاني.',
+    code: 'اكتب الكود كامل.',
+    auth: 'مفيش حساب على الجهاز ده لسه. ابعت طلب اشتراك الأول.'
+  };
+  function top() { return '<p style="margin:0 0 6px"><button class="btn alt" onclick="backHome()" title="القائمة الرئيسية" aria-label="القائمة الرئيسية">🏠</button> <button class="btn alt" onclick="subPage()">◀ رجوع</button></p>'; }
+  function waLink(text) { var wa = (CFG2 && CFG2.wa) || ''; return wa ? 'https://wa.me/' + wa + '?text=' + encodeURIComponent(text) : ''; }
+  function activeBanner() {
+    var e = ent();
+    return '<div class="sub-status on">👑 اشتراكك فعّال لحد ' + fd(e.until) + ' ✓<br><small>كل الدروس مفتوحة. نقاطك وتقدمك محفوظين.</small></div>';
+  }
+
+  /* ---------- 1) الباقات ---------- */
+  window.scrSub = function () {
+    var P = plansOf(), g = '';
+    try { g = GRADES[S.grade].t; } catch (e) {}
+    var on = window.subActive();
+    var pend = ME && (ME.requests || []).filter(function (r) { return r.status === 'pending' || r.status === 'paid'; })[0];
+    var card = function (k) {
+      var p = P[k]; if (!p) return '';
+      return '<div class="sub-plan"><h3 style="margin:8px 0 2px">' + eh(p.t) + '</h3><div class="sub-price">' + ar(p.price) + ' <small>جنيه</small></div>' +
+        '<p style="margin:4px 0">' + ar(p.days) + ' يوم • كل دروس وألعاب «' + eh(g) + '»</p>' +
+        '<button class="btn" data-plan="' + k + '" style="width:100%">اشترك الآن</button></div>';
+    };
+    app.innerHTML = top() +
+      '<div class="card bj-card"><h2 style="text-align:center;margin:4px 0">👑 العضوية الذهبية</h2>' +
+      (on ? activeBanner() : '<div class="sub-status">أنت دلوقتي على النسخة المجانية: أول درسين مفتوحين بكل الألعاب.</div>') +
+      (pend && !on ? '<div class="sub-status" style="border-color:#ffb74d;background:#fff3e0;color:#7a5200">⏳ طلبك (' + eh((P[pend.plan] || {}).t || '') + ') وصل لميس سالي وبيتراجع. هيتفعّل أوتوماتيك أول ما تأكد الدفع.</div>' : '') +
+      (on ? '' : '<div class="sub-plans">' + card('m') + card('y') + '</div>') +
+      '<p style="text-align:center;margin:10px 0"><button class="btn alt" id="gsCode">🎟️ عندي كود تفعيل</button></p></div>';
+    [].forEach.call(app.querySelectorAll('[data-plan]'), function (b) { b.onclick = function () { window.scrReq(b.getAttribute('data-plan')); }; });
+    var cb = document.getElementById('gsCode'); if (cb) cb.onclick = function () { window.scrCode(); };
+  };
+  var _subPage0 = window.subPage;
+  window.subPage = function () {
+    try { _subPage0(); } catch (e) {}
+    loadCfg().then(function () { if (S.pg === 'sub') window.scrSub(); });
+    syncMe().then(function () { if (S.pg === 'sub') window.scrSub(); });
+  };
+
+  /* ---------- 2) شاشة الطلب ---------- */
+  window.scrReq = function (k) {
+    S.pg = 'subreq';
+    var P = plansOf(), p = P[k]; if (!p) return window.scrSub();
+    var saved = ''; try { saved = localStorage.getItem('gq_rqname') || ''; } catch (e) {}
+    app.innerHTML = top() + '<div class="card bj-card"><h2 style="text-align:center;margin:4px 0">📝 طلب اشتراك</h2>' +
+      '<p class="note" style="text-align:center;margin:2px">كود الطالب بتاعك (للتعريف بس — مش بيفتح اشتراك)</p>' +
+      '<div class="sub-dev" id="gsSC" style="display:block;text-align:center;direction:ltr">...</div>' +
+      '<div style="margin:8px 0;border-top:1px dashed #cbb8ec"><p style="margin:6px 0">الباقة: <b>' + eh(p.t) + '</b> (' + ar(p.days) + ' يوم)</p><p style="margin:6px 0">السعر: <b>' + ar(p.price) + ' جنيه</b></p></div>' +
+      '<label style="display:block;margin:6px 0">اسمك (يظهر لميس سالي):<input id="gsNm" maxlength="40" value="' + eh(saved) + '" placeholder="اكتب اسمك" style="width:100%"></label>' +
+      '<p style="text-align:center;margin:10px 0"><button class="btn" id="gsSend" style="font-size:1.1em">إرسال طلب الاشتراك ✉️</button></p>' +
+      '<p id="gsMsg" class="note" style="text-align:center;font-weight:800;color:#ff8a80"></p>' +
+      '<p class="note" style="text-align:center">الطلب بيوصل لميس سالي على طول من اللعبة. بعد ما تأكد الدفع بيتفعّل اشتراكك لوحده.</p></div>';
+    ensureDevice().then(function (ok) {
+      if (!ok) { document.getElementById('gsMsg').textContent = 'مش قادر أوصل للسيرفر. جرّب تاني.'; return; }
+      syncMe().then(function (d) { var el = document.getElementById('gsSC'); if (el && d) el.textContent = d.scode; });
+    });
+    document.getElementById('gsSend').onclick = function () {
+      var btn = this, nm = document.getElementById('gsNm').value.trim(), msg = document.getElementById('gsMsg');
+      try { localStorage.setItem('gq_rqname', nm); } catch (e) {}
+      btn.disabled = true; msg.style.color = '#4a148c'; msg.textContent = 'بيتبعت...';
+      ensureDevice().then(function (ok) {
+        if (!ok) throw new Error('dev');
+        return call('/api/sub/request', 'POST', { plan: k, name: nm }, true);
+      }).then(function (d) {
+        if (d && d.ok) { syncMe().then(function () { window.scrSent(k, d.request); }); }
+        else { btn.disabled = false; msg.style.color = '#ff8a80'; msg.textContent = ERR[d && d.error] || 'ماقدرتش أبعت الطلب. جرّب تاني.'; }
+      }).catch(function () { btn.disabled = false; msg.style.color = '#ff8a80'; msg.textContent = 'مفيش اتصال بالسيرفر. جرّب تاني.'; });
+    };
+  };
+
+  /* ---------- 3) تم الإرسال ---------- */
+  window.scrSent = function (k, rq) {
+    S.pg = 'subreq';
+    var P = plansOf(), p = P[k] || {}, sc = (ME && ME.scode) || '';
+    if (window.subActive()) return window.scrActivated();
+    var wallet = (CFG2 && CFG2.wallet) || '';
+    var text = 'سلام يا ميس سالي! طلب اشتراك «' + (p.t || '') + '» — ' + (p.price || '') + ' جنيه — كود الطالب: ' + sc;
+    var wl = waLink(text);
+    app.innerHTML = top() + '<div class="card bj-card" style="text-align:center"><div style="font-size:56px;color:#7dffb0">✓</div><h2 style="margin:4px 0;color:#7dffb0">تم الإرسال ✓</h2>' +
+      '<p style="margin:6px 0">طلبك وصل لميس سالي: <b>' + eh(p.t || '') + '</b> — ' + ar(p.price || 0) + ' جنيه</p>' +
+      '<div class="sub-dev" style="display:block;direction:ltr">' + eh(sc) + '</div>' +
+      '<div class="sub-status" style="border-color:#ffb74d;background:#fff3e0;color:#7a5200;margin-top:8px">⏳ بانتظار تأكيد الدفع. أول ما ميس سالي تأكد، اشتراكك هيتفعّل لوحده هنا من غير ما تعمل حاجة.</div>' +
+      (wallet ? '<p style="margin:8px 0">💳 رقم التحويل: <b dir="ltr">' + eh(wallet) + '</b></p>' : '') +
+      '<p style="margin:10px 0"><button class="btn" id="gsChk">🔄 اتأكد من حالة الاشتراك</button></p>' +
+      (wl ? '<p style="margin:6px 0"><a class="btn alt" target="_blank" rel="noopener" style="text-decoration:none;display:inline-block" href="' + wl + '">🟢 (اختياري) ابعت كمان على واتساب</a></p>' : '') +
+      '<p style="margin:6px 0"><button class="btn alt" id="gsCode2">🎟️ عندي كود تفعيل</button></p></div>';
+    document.getElementById('gsChk').onclick = function () { syncMe().then(function (d) { if (d && d.active) window.scrActivated(); else this.textContent = '⏳ لسه بانتظار التأكيد'; }.bind(this)); };
+    document.getElementById('gsCode2').onclick = function () { window.scrCode(); };
+    startPoll(function () { window.scrActivated(); });
+  };
+
+  /* ---------- 4) اشتراكك اتفعّل ---------- */
+  window.scrActivated = function () {
+    S.pg = 'sub'; stopPoll(); try { snd('part'); } catch (e) {}
+    var e = ent();
+    app.innerHTML = '<div class="card bj-card" style="text-align:center"><div style="font-size:60px">🎉</div><h2 style="margin:4px 0;color:#7dffb0">اشتراكك اتفعّل ✓</h2>' +
+      '<div class="sub-status on">👑 فعّال لحد ' + fd(e.until) + '</div><p>كل الدروس اتفتحت. نقاطك وتقدمك زي ما هما.</p>' +
+      '<p><button class="btn" onclick="backHome()">🏠 ابدأ التحدي</button></p></div>';
+  };
+
+  /* ---------- 5) كود التفعيل ---------- */
+  window.scrCode = function () {
+    S.pg = 'subreq';
+    app.innerHTML = top() + '<div class="card bj-card"><h2 style="text-align:center;margin:4px 0">🎟️ تفعيل الاشتراك بكود</h2>' +
+      '<p class="note" style="text-align:center">اكتب الكود اللي ميس سالي بعتته لك على واتساب.</p>' +
+      '<input id="gsCd" dir="ltr" maxlength="22" placeholder="Y-XXXXX-XXXXX" style="width:100%;text-align:center;font-size:1.3em;letter-spacing:2px;text-transform:uppercase">' +
+      '<p style="text-align:center;margin:10px 0"><button class="btn" id="gsAct">فعّل الاشتراك</button></p><p id="gsCm" class="note" style="text-align:center;font-weight:800;color:#ff8a80"></p>' +
+      '<p class="note" style="text-align:center">الكود بيشتغل مرة واحدة بس، وبيتربط بالحساب على الجهاز ده.</p></div>';
+    document.getElementById('gsAct').onclick = function () {
+      var btn = this, m = document.getElementById('gsCm'), v = document.getElementById('gsCd').value;
+      btn.disabled = true; m.style.color = '#4a148c'; m.textContent = 'بيتحقق...';
+      ensureDevice().then(function () { return call('/api/sub/redeem', 'POST', { code: v }, true); }).then(function (d) {
+        if (d && d.ok) { setEnt({ until: d.until, plan: d.plan }); syncMe().then(function () { window.scrActivated(); }); }
+        else { btn.disabled = false; m.style.color = '#ff8a80'; m.textContent = ERR[d && d.error] || 'ماقدرتش أتحقق. جرّب تاني.'; }
+      }).catch(function () { btn.disabled = false; m.style.color = '#ff8a80'; m.textContent = 'مفيش اتصال بالسيرفر.'; });
+    };
+  };
+
+  /* مزامنة عند فتح اللعبة وعند الرجوع للتطبيق */
+  syncMe();
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) syncMe(); });
 })();
 
 </script>

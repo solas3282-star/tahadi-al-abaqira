@@ -313,7 +313,7 @@ const SUB_DEFAULTS = {
   wallet: '', wa: '', walletShow: false,
   plans: {
     m: { t: 'الاشتراك الشهري', price: 39, days: 30 },
-    y: { t: 'اشتراك الترم', price: 299, days: 120 }
+    y: { t: 'اشتراك ٣ شهور', price: 99, days: 90 }
   }
 };
 async function subCfg(env) {
@@ -347,9 +347,9 @@ async function subStatus(req, env) {
 }
 function genCode(plan) {
   const abc = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-  const u = new Uint8Array(8); crypto.getRandomValues(u);
-  let s = ''; for (let i = 0; i < 8; i++) s += abc[u[i] % abc.length];
-  return (plan === 'm' ? 'M' : plan === 'y' ? 'Y' : 'G') + '-' + s.slice(0, 4) + '-' + s.slice(4);
+  const u = new Uint8Array(10); crypto.getRandomValues(u);
+  let s = ''; for (let i = 0; i < 10; i++) s += abc[u[i] % abc.length];
+  return (plan === 'm' ? 'M' : plan === 'y' ? 'Y' : 'G') + '-' + s.slice(0, 5) + '-' + s.slice(5);
 }
 async function subActivate(req, env) {
   const a = await auth(req, env, 'student');
@@ -372,7 +372,7 @@ async function subActivate(req, env) {
 async function adminSubs(req, env) {
   const cfg = await subCfg(env);
   const codes = await env.DB.prepare('SELECT c.id,c.code,c.plan,c.days,c.grade,c.note,c.created_at,c.used_at,c.revoked,st.name AS used_name,st.phone AS used_phone FROM codes c LEFT JOIN students st ON st.id=c.used_by ORDER BY c.created_at DESC LIMIT 500').all();
-  const subs = await env.DB.prepare('SELECT id,name,phone,grade,sub_plan,sub_until FROM students WHERE deleted=0 AND sub_until>0 ORDER BY sub_until DESC LIMIT 1000').all();
+  const subs = await env.DB.prepare('SELECT id,name,phone,scode,grade,sub_plan,sub_until FROM students WHERE deleted=0 AND sub_until>0 ORDER BY sub_until DESC LIMIT 1000').all();
   const t = now();
   const counts = { m: 0, y: 0, gift: 0, active: 0, expired: 0 };
   for (const r of (subs.results || [])) {
@@ -478,6 +478,212 @@ async function chPlay(req, env) {
 }
 
 /* ---------- router ---------- */
+/* ---------------- المرحلة الثالثة: طلب اشتراك + كود تفعيل مرتبط بالطالب ---------------- */
+const ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+function randChars(n) { const u = new Uint8Array(n); crypto.getRandomValues(u); let o = ''; for (let i = 0; i < n; i++) o += ABC[u[i] % ABC.length]; return o; }
+function genScode() { const r = randChars(8); return 'S-' + r.slice(0, 4) + '-' + r.slice(4); }
+async function uniqScode(env) {
+  for (let i = 0; i < 8; i++) {
+    const c = genScode();
+    if (!(await env.DB.prepare('SELECT id FROM students WHERE scode=?').bind(c).first())) return c;
+  }
+  return genScode() + randChars(2);
+}
+async function studentOf(req, env) {
+  const a = await auth(req, env, 'student');
+  if (!a) return null;
+  const st = await env.DB.prepare('SELECT id,name,grade,scode,sub_plan,sub_until,sub_grade FROM students WHERE id=? AND deleted=0').bind(a.ref).first();
+  if (!st) return null;
+  if (!st.scode) {
+    const sc = await uniqScode(env);
+    await env.DB.prepare('UPDATE students SET scode=? WHERE id=? AND scode IS NULL').bind(sc, st.id).run();
+    st.scode = sc;
+  }
+  return st;
+}
+/* جهاز الطالب: سجل طالب بدون اسم/رقم، برمز سري عشوائي. كود الطالب للتعريف فقط. */
+async function subDevice(req, env) {
+  if (!(await rate(env, req, 'subdev', 40))) return j({ ok: false, error: 'rate' }, 429);
+  const have = await studentOf(req, env);
+  if (have) return j({ ok: true, sid: have.id, scode: have.scode, existing: true });
+  const b = await body(req);
+  const id = 'st_' + crypto.randomUUID().replace(/-/g, '').slice(0, 20);
+  const sc = await uniqScode(env);
+  await env.DB.prepare('INSERT INTO students(id,name,phone,grade,consent,device,created_at,last_seen,prog,deleted,scode) VALUES(?,?,?,?,?,?,?,?,?,0,?)')
+    .bind(id, 'طالب', '', s(b.grade || 'g2', 4), 0, 'anon', now(), now(), '{}', sc).run();
+  const tok = await mint(env, 'student', id, 365);
+  return j({ ok: true, token: tok, sid: id, scode: sc });
+}
+function subView(st) { const u = Number(st.sub_until || 0); return { active: u > now(), plan: st.sub_plan || '', until: u }; }
+async function subMe(req, env) {
+  const st = await studentOf(req, env);
+  if (!st) return j({ ok: false, error: 'auth' }, 401);
+  const rq = await env.DB.prepare('SELECT id,plan,price,days,status,created_at,activated_at FROM sub_requests WHERE student_id=? ORDER BY created_at DESC LIMIT 5').bind(st.id).all();
+  return j(Object.assign({ ok: true, scode: st.scode, requests: rq.results || [] }, subView(st)));
+}
+async function subRequest(req, env) {
+  const st = await studentOf(req, env);
+  if (!st) return j({ ok: false, error: 'auth' }, 401);
+  if (!(await rate(env, req, 'subreq', 20))) return j({ ok: false, error: 'rate' }, 429);
+  const b = await body(req);
+  const cfg = await subCfg(env);
+  const plan = s(b.plan, 4);
+  if (!['m', 'y'].includes(plan) || !cfg.plans[plan]) return j({ ok: false, error: 'plan' }, 400);
+  const open = await env.DB.prepare("SELECT id,status,plan,price,days,created_at FROM sub_requests WHERE student_id=? AND plan=? AND status IN ('pending','paid')").bind(st.id, plan).first();
+  if (open) return j({ ok: true, request: open, again: true });
+  const id = 'rq_' + crypto.randomUUID().replace(/-/g, '').slice(0, 18);
+  const p = cfg.plans[plan];
+  const name = s(b.name, 40);
+  await env.DB.prepare('INSERT INTO sub_requests(id,student_id,scode,name,plan,price,days,status,created_at) VALUES(?,?,?,?,?,?,?,?,?)')
+    .bind(id, st.id, st.scode, name, plan, p.price, p.days, 'pending', now()).run();
+  return j({ ok: true, request: { id, status: 'pending', plan, price: p.price, days: p.days, created_at: now() } });
+}
+async function redFailKey(sid) { return 'redfail|' + sid + '|' + Math.floor(now() / 3600000); }
+async function subRedeem(req, env) {
+  const st = await studentOf(req, env);
+  if (!st) return j({ ok: false, error: 'auth' }, 401);
+  if (!(await rate(env, req, 'subred', 20))) return j({ ok: false, error: 'rate' }, 429);
+  const fk = await redFailKey(st.id);
+  const fr = await env.DB.prepare('SELECT n FROM rl WHERE k=?').bind(fk).first();
+  if (fr && fr.n >= 8) return j({ ok: false, error: 'locked' }, 429);
+  const fail = async (err, status) => {
+    await env.DB.prepare('INSERT INTO rl(k,n,exp) VALUES(?,1,?) ON CONFLICT(k) DO UPDATE SET n=n+1').bind(fk, now() + 3600000).run();
+    return j({ ok: false, error: err }, status);
+  };
+  const b = await body(req);
+  const code = s(b.code, 24).toUpperCase().replace(/[\s]+/g, '');
+  if (code.length < 6) return await fail('code', 400);
+  const row = await env.DB.prepare('SELECT * FROM codes WHERE code=?').bind(code).first();
+  if (!row || row.revoked) return await fail('bad_code', 404);
+  if (row.request_id) {
+    const rq = await env.DB.prepare('SELECT student_id,status FROM sub_requests WHERE id=?').bind(row.request_id).first();
+    if (!rq || rq.status === 'cancelled') return await fail('bad_code', 404);
+    if (rq.student_id !== st.id) return await fail('wrong_account', 403);
+  }
+  if (row.used_by) {
+    if (row.used_by === st.id) return j(Object.assign({ ok: true, again: true, plan: row.plan, days: row.days }, subView(st)));
+    return await fail('used', 409);
+  }
+  const claim = await env.DB.prepare('UPDATE codes SET used_by=?, used_at=? WHERE id=? AND used_by IS NULL AND revoked=0').bind(st.id, now(), row.id).run();
+  if (!claim.meta || claim.meta.changes !== 1) {
+    const again = await env.DB.prepare('SELECT used_by FROM codes WHERE id=?').bind(row.id).first();
+    if (again && again.used_by === st.id) return j(Object.assign({ ok: true, again: true, plan: row.plan, days: row.days }, subView(st)));
+    return await fail('used', 409);
+  }
+  const start = Math.max(now(), Number(st.sub_until || 0));
+  const until = start + Number(row.days) * 86400000;
+  await env.DB.prepare('UPDATE students SET sub_plan=?, sub_until=?, sub_grade=? WHERE id=?').bind(row.plan, until, st.grade || 'any', st.id).run();
+  await env.DB.prepare('INSERT INTO sub_events(id,student_id,code_id,kind,plan,starts_at,ends_at,at) VALUES(?,?,?,?,?,?,?,?)')
+    .bind('ev_' + crypto.randomUUID().replace(/-/g, '').slice(0, 16), st.id, row.id, 'activate', row.plan, start, until, now()).run();
+  if (row.request_id) await env.DB.prepare("UPDATE sub_requests SET status='activated', activated_at=? WHERE id=?").bind(now(), row.request_id).run();
+  return j({ ok: true, active: true, plan: row.plan, days: row.days, starts: start, until });
+}
+async function adminRequests(req, env) {
+  const rows = await env.DB.prepare('SELECT r.id,r.scode,r.name,r.plan,r.price,r.days,r.status,r.created_at,r.paid_at,r.activated_at,c.code,c.used_at,c.revoked FROM sub_requests r LEFT JOIN codes c ON c.id=r.code_id ORDER BY r.created_at DESC LIMIT 300').all();
+  const counts = { pending: 0, paid: 0, activated: 0, cancelled: 0 };
+  for (const r of (rows.results || [])) if (counts[r.status] != null) counts[r.status]++;
+  return j({ ok: true, requests: rows.results || [], counts });
+}
+async function adminRequestPaid(req, env) {
+  const b = await body(req);
+  const id = s(b.id, 40);
+  const r = await env.DB.prepare('SELECT * FROM sub_requests WHERE id=?').bind(id).first();
+  if (!r) return j({ ok: false, error: 'missing' }, 404);
+  if (r.status === 'cancelled' || r.status === 'activated') return j({ ok: false, error: 'state', status: r.status }, 409);
+  if (r.status === 'paid' && r.code_id) {
+    const c = await env.DB.prepare('SELECT code FROM codes WHERE id=?').bind(r.code_id).first();
+    return j({ ok: true, again: true, code: c && c.code });
+  }
+  const claim = await env.DB.prepare("UPDATE sub_requests SET status='paid', paid_at=? WHERE id=? AND status='pending'").bind(now(), id).run();
+  if (!claim.meta || claim.meta.changes !== 1) {
+    const r2 = await env.DB.prepare('SELECT code_id FROM sub_requests WHERE id=?').bind(id).first();
+    const c = r2 && r2.code_id ? await env.DB.prepare('SELECT code FROM codes WHERE id=?').bind(r2.code_id).first() : null;
+    return j({ ok: true, again: true, code: c && c.code });
+  }
+  let code = genCode(r.plan), tries = 0;
+  while ((await env.DB.prepare('SELECT id FROM codes WHERE code=?').bind(code).first()) && ++tries < 5) code = genCode(r.plan);
+  const cid = 'k_' + crypto.randomUUID().replace(/-/g, '').slice(0, 20);
+  await env.DB.prepare('INSERT INTO codes(id,code,plan,days,grade,note,created_at,revoked,request_id) VALUES(?,?,?,?,?,?,?,0,?)')
+    .bind(cid, code, r.plan, r.days, 'any', ('طلب ' + r.scode + ' ' + (r.name || '')).slice(0, 120), now(), id).run();
+  await env.DB.prepare('UPDATE sub_requests SET code_id=? WHERE id=?').bind(cid, id).run();
+  return j({ ok: true, code, days: r.days, plan: r.plan });
+}
+async function adminRequestActivate(req, env) {
+  const b = await body(req);
+  const id = s(b.id, 40);
+  const r = await env.DB.prepare('SELECT * FROM sub_requests WHERE id=?').bind(id).first();
+  if (!r) return j({ ok: false, error: 'missing' }, 404);
+  if (r.status === 'activated') return j({ ok: true, again: true });
+  if (r.status === 'cancelled') return j({ ok: false, error: 'state', status: r.status }, 409);
+  const st = await env.DB.prepare('SELECT id,grade,sub_until FROM students WHERE id=? AND deleted=0').bind(r.student_id).first();
+  if (!st) return j({ ok: false, error: 'gone' }, 404);
+  const claim = await env.DB.prepare("UPDATE sub_requests SET status='activated', activated_at=? WHERE id=? AND status IN ('pending','paid')").bind(now(), id).run();
+  if (!claim.meta || claim.meta.changes !== 1) return j({ ok: true, again: true });
+  if (r.code_id) await env.DB.prepare('UPDATE codes SET revoked=1 WHERE id=? AND used_by IS NULL').bind(r.code_id).run();
+  const start = Math.max(now(), Number(st.sub_until || 0));
+  const until = start + Number(r.days) * 86400000;
+  await env.DB.prepare('UPDATE students SET sub_plan=?, sub_until=?, sub_grade=? WHERE id=?').bind(r.plan, until, st.grade || 'any', st.id).run();
+  await env.DB.prepare('INSERT INTO sub_events(id,student_id,code_id,kind,plan,starts_at,ends_at,at) VALUES(?,?,?,?,?,?,?,?)')
+    .bind('ev_' + crypto.randomUUID().replace(/-/g, '').slice(0, 16), st.id, r.code_id || null, 'admin_activate', r.plan, start, until, now()).run();
+  return j({ ok: true, plan: r.plan, starts: start, until });
+}
+async function adminRequestCancel(req, env) {
+  const b = await body(req);
+  const id = s(b.id, 40);
+  const r = await env.DB.prepare('SELECT status,code_id FROM sub_requests WHERE id=?').bind(id).first();
+  if (!r) return j({ ok: false, error: 'missing' }, 404);
+  if (r.status === 'activated') return j({ ok: false, error: 'state' }, 409);
+  await env.DB.prepare("UPDATE sub_requests SET status='cancelled' WHERE id=?").bind(id).run();
+  if (r.code_id) await env.DB.prepare('UPDATE codes SET revoked=1 WHERE id=? AND used_by IS NULL').bind(r.code_id).run();
+  return j({ ok: true });
+}
+async function adminRequestEnd(req, env) {
+  const b = await body(req);
+  const id = s(b.id, 40);
+  const r = await env.DB.prepare('SELECT * FROM sub_requests WHERE id=?').bind(id).first();
+  if (!r) return j({ ok: false, error: 'missing' }, 404);
+  if (r.status === 'ended') return j({ ok: true, again: true });
+  if (r.status !== 'activated') return j({ ok: false, error: 'state', status: r.status }, 409);
+  await env.DB.prepare("UPDATE sub_requests SET status='ended' WHERE id=? AND status='activated'").bind(id).run();
+  await env.DB.prepare('UPDATE students SET sub_until=0 WHERE id=?').bind(r.student_id).run();
+  const t = now();
+  await env.DB.prepare('INSERT INTO sub_events(id,student_id,code_id,kind,plan,starts_at,ends_at,at) VALUES(?,?,?,?,?,?,?,?)')
+    .bind('ev_' + crypto.randomUUID().replace(/-/g, '').slice(0, 16), r.student_id, r.code_id || null, 'admin_end', r.plan, t, t, t).run();
+  return j({ ok: true });
+}
+async function adminRequestExtend(req, env) {
+  const b = await body(req);
+  const id = s(b.id, 40);
+  const r = await env.DB.prepare('SELECT * FROM sub_requests WHERE id=?').bind(id).first();
+  if (!r) return j({ ok: false, error: 'missing' }, 404);
+  if (r.status !== 'activated') return j({ ok: false, error: 'state', status: r.status }, 409);
+  const st = await env.DB.prepare('SELECT id,grade,sub_until FROM students WHERE id=? AND deleted=0').bind(r.student_id).first();
+  if (!st) return j({ ok: false, error: 'gone' }, 404);
+  let days = parseInt(b.days, 10);
+  if (!(days > 0 && days <= 3660)) days = Number(r.days) || 30;
+  const start = Math.max(now(), Number(st.sub_until || 0));
+  const until = start + days * 86400000;
+  await env.DB.prepare('UPDATE students SET sub_plan=?, sub_until=?, sub_grade=? WHERE id=?').bind(r.plan, until, st.grade || 'any', st.id).run();
+  await env.DB.prepare('INSERT INTO sub_events(id,student_id,code_id,kind,plan,starts_at,ends_at,at) VALUES(?,?,?,?,?,?,?,?)')
+    .bind('ev_' + crypto.randomUUID().replace(/-/g, '').slice(0, 16), st.id, null, 'admin_extend', r.plan, start, until, now()).run();
+  return j({ ok: true, until });
+}
+async function adminSubTransfer(req, env) {
+  const b = await body(req);
+  const from = await env.DB.prepare('SELECT id,sub_plan,sub_until,sub_grade FROM students WHERE scode=? AND deleted=0').bind(s(b.from, 20).toUpperCase()).first();
+  const to = await env.DB.prepare('SELECT id,sub_until FROM students WHERE scode=? AND deleted=0').bind(s(b.to, 20).toUpperCase()).first();
+  if (!from || !to || from.id === to.id) return j({ ok: false, error: 'missing' }, 404);
+  if (!(Number(from.sub_until) > now())) return j({ ok: false, error: 'nosub' }, 409);
+  const until = Math.max(Number(to.sub_until || 0), Number(from.sub_until));
+  await env.DB.prepare('UPDATE students SET sub_plan=?, sub_until=?, sub_grade=? WHERE id=?').bind(from.sub_plan, until, from.sub_grade || 'any', to.id).run();
+  await env.DB.prepare('UPDATE students SET sub_until=0 WHERE id=?').bind(from.id).run();
+  const t = now();
+  for (const [sid, kind] of [[from.id, 'transfer_out'], [to.id, 'transfer_in']])
+    await env.DB.prepare('INSERT INTO sub_events(id,student_id,code_id,kind,plan,starts_at,ends_at,at) VALUES(?,?,?,?,?,?,?,?)')
+      .bind('ev_' + crypto.randomUUID().replace(/-/g, '').slice(0, 16), sid, null, kind, from.sub_plan, t, until, t).run();
+  return j({ ok: true, until });
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
@@ -494,6 +700,10 @@ export default {
       if (p === '/api/sub/info' && req.method === 'GET') return await subInfo(env);
       if (p === '/api/sub/status' && req.method === 'GET') return await subStatus(req, env);
       if (p === '/api/sub/activate' && req.method === 'POST') return await subActivate(req, env);
+      if (p === '/api/sub/device' && req.method === 'POST') return await subDevice(req, env);
+      if (p === '/api/sub/me' && req.method === 'GET') return await subMe(req, env);
+      if (p === '/api/sub/request' && req.method === 'POST') return await subRequest(req, env);
+      if (p === '/api/sub/redeem' && req.method === 'POST') return await subRedeem(req, env);
       if (p === '/api/challenge/create' && req.method === 'POST') return await chCreate(req, env);
       if (p === '/api/challenge' && req.method === 'GET') return await chGet(env, url);
       if (p === '/api/challenge/play' && req.method === 'POST') return await chPlay(req, env);
@@ -511,6 +721,13 @@ export default {
         if (p === '/api/admin/student/del' && req.method === 'POST') return await adminStudentDel(req, env);
         if (p === '/api/admin/export' && req.method === 'GET') return await adminExport(req, env);
         if (p === '/api/admin/subs' && req.method === 'GET') return await adminSubs(req, env);
+        if (p === '/api/admin/requests' && req.method === 'GET') return await adminRequests(req, env);
+        if (p === '/api/admin/request/paid' && req.method === 'POST') return await adminRequestPaid(req, env);
+        if (p === '/api/admin/request/activate' && req.method === 'POST') return await adminRequestActivate(req, env);
+        if (p === '/api/admin/request/cancel' && req.method === 'POST') return await adminRequestCancel(req, env);
+        if (p === '/api/admin/request/end' && req.method === 'POST') return await adminRequestEnd(req, env);
+        if (p === '/api/admin/request/extend' && req.method === 'POST') return await adminRequestExtend(req, env);
+        if (p === '/api/admin/sub/transfer' && req.method === 'POST') return await adminSubTransfer(req, env);
         if (p === '/api/admin/code' && req.method === 'POST') return await adminCode(req, env);
         if (p === '/api/admin/code/revoke' && req.method === 'POST') return await adminCodeRevoke(req, env);
         if (p === '/api/admin/sub/grant' && req.method === 'POST') return await adminSubGrant(req, env);
