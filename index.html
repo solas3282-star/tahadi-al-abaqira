@@ -4179,7 +4179,7 @@ home();
     var tx = box ? (box.textContent || '') : '';
     if (tx.indexOf('إعداد ميس سالى') === -1 || tx.length > 80) return;
     var t = Date.now(); tapN = (t - tapT < 1500) ? tapN + 1 : 1; tapT = t;
-    if (tapN >= 5) { tapN = 0; try { window.admOpen(); } catch (e) {} }
+    if (tapN >= 3) { tapN = 0; try { window.admOpen(); } catch (e) {} }
   }, true);
 })();
 
@@ -4190,7 +4190,16 @@ home();
 (function () {
   var API = 'https://tahadi-api.solas3282.workers.dev';
   var K_TOK = 'gq_dtok', K_ENT = 'gq_ent';
-  var CFG2 = null, ME = null, pollT = null;
+  var CFG2 = null, ME = null, pollT = null, K_DEV = 'gq_dev';
+  function dev() { try { return localStorage.getItem(K_DEV) || ''; } catch (e) { return ''; } }
+  var _isOpenW = window.isOpenW;
+  /* قفل/فتح الدروس: على الجهاز ده (gq_dev) أو على كل الطلبة (open من السيرفر) */
+  window.isOpenW = function (wi) {
+    var d = dev();
+    if (d === 'lock') { try { return SUB_FREE[S.grade || 'g2'].includes(wi); } catch (e) { return false; } }
+    if (d === 'open') return true;
+    return _isOpenW(wi);
+  };
   function eh(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
   function ar(n) { try { return A(n); } catch (e) { return String(n); } }
   function fd(ms) { return new Date(ms).toLocaleDateString('ar-EG', { day: 'numeric', month: 'long', year: 'numeric' }); }
@@ -4212,7 +4221,7 @@ home();
   window.subActive = function () { return Number(ent().until || 0) > Date.now(); };
 
   function syncMe() {
-    if (!tok()) return Promise.resolve(null);
+    if (!tok()) { if (Number(ent().until || 0) > 0) setEnt({ until: 0 }); return Promise.resolve(null); }
     return call('/api/sub/me', 'GET', null, true).then(function (d) {
       if (d && d.ok) {
         var was = window.subActive();
@@ -4362,6 +4371,65 @@ home();
       }).catch(function () { btn.disabled = false; m.style.color = '#ff8a80'; m.textContent = 'مفيش اتصال بالسيرفر.'; });
     };
   };
+
+  /* ===== مدخل المعلّمة في أعلى الرئيسية + حالة القفل على الجهاز (تظهر لها فقط بعد ٥ ضغطات) ===== */
+  var CREDIT_TOP = 'إعداد ميس سالى 🌟';
+  function topCredit() {
+    try {
+      if (!document.querySelector('.worlds')) return;
+      var old = document.getElementById('bj-credit'); if (old && old.parentNode) old.parentNode.removeChild(old);
+      if (document.getElementById('bj-credit-top')) return;
+      var p = document.createElement('p'); p.id = 'bj-credit-top';
+      p.style.cssText = 'text-align:center;margin:4px 0 10px;font-weight:800;color:#7c5cbf;font-size:14px';
+      p.textContent = CREDIT_TOP;
+      var cb = [].slice.call(document.querySelectorAll('#app button')).filter(function (b) { return (b.getAttribute('onclick') || '').indexOf('pickContact') !== -1 || (b.textContent || '').indexOf('تواصل مع ميس سالي') !== -1; })[0];
+      var row = cb && cb.closest ? cb.closest('p,div') : null;
+      if (row && row.parentNode && row.id !== 'app') { p.style.margin = '2px 0 8px'; row.parentNode.insertBefore(p, row.nextSibling); }
+      else { var host = document.getElementById('app') || document.body; host.insertBefore(p, host.firstChild); }
+    } catch (e) {}
+  }
+  var _homeTop = window.home;
+  if (typeof _homeTop === 'function') window.home = function () { _homeTop.apply(this, arguments); topCredit(); };
+  topCredit();
+
+  function devStatus() {
+    var e = ent(), on = dev() === 'open' ? true : dev() === 'lock' ? false : (Number(e.until || 0) > Date.now());
+    var st = on ? '🔓 الدروس <b>مفتوحة</b> على الجهاز ده' + (e.until ? ' (لحد ' + fd(e.until) + ')' : '') : '🔒 الدروس <b>مقفولة</b> على الجهاز ده (مجاني: أول درسين)';
+    return st + '<br><small>توكن الجهاز: ' + (tok() ? 'موجود' : 'مفيش') + '</small><span id="dvSrv"></span>' +
+      '<br><small>وضع الجهاز: ' + (dev() === 'open' ? '🔓 مفتوح يدويًا' : dev() === 'lock' ? '🔒 مقفول يدويًا' : 'عادي') + '</small>';
+  }
+  function injectStatus() {
+    try {
+      var host = document.getElementById('app'); if (!host) return;
+      var admin = document.getElementById('admBody');
+      var ex = document.getElementById('dvSt');
+      if (!admin) { if (ex && ex.parentNode) ex.parentNode.removeChild(ex); return; }
+      if (ex) return;
+      var d = document.createElement('div'); d.id = 'dvSt'; d.className = 'card';
+      d.style.cssText = 'text-align:center;border:2px solid #7c5cbf;font-size:14px';
+      d.innerHTML = '<div id="dvTxt">' + devStatus() + '</div><button class="sm" id="dvReset" style="margin-top:6px;background:#fdecea;border-color:#e57373;color:#b71c1c;font-weight:800">🔁 رجّعي الجهاز ده مجاني</button>' +
+        '<div style="margin-top:10px;border-top:1px dashed #7c5cbf;padding-top:8px"><b>🔐 قفل / فتح الدروس</b>' +
+        '<div style="margin:6px 0 2px">على جهازك ده بس (مش بيأثر على الطلبة):</div>' +
+        '<button class="sm" id="dvDLock" style="background:#fdecea;border:2px solid #e57373;color:#b71c1c;font-weight:800">🔒 قفل الدروس</button> ' +
+        '<button class="sm" id="dvDOpen" style="background:#e8f5e9;border:2px solid #66bb6a;color:#1b5e20;font-weight:800">🔓 فتح الدروس</button>' +
+        '<div id="dvMsg" class="note" style="margin-top:4px"></div></div>';
+      host.insertBefore(d, host.firstChild);
+      if (tok()) call('/api/sub/me', 'GET', null, true).then(function (m) { var el = document.getElementById('dvSrv'); if (el && m && m.ok) el.innerHTML = '<br><small>السيرفر: ' + (m.active ? 'الجهاز ده مشترك فعلًا' : 'الجهاز ده مش مشترك') + '</small>'; }).catch(function () {});
+      var refr = function (m) { var t = document.getElementById('dvTxt'); if (t) t.innerHTML = devStatus(); var x = document.getElementById('dvMsg'); if (x && m) x.textContent = m; try { if (document.querySelector('.worlds') && typeof window.home === 'function') window.home(); } catch (er) {} };
+      var setDev = function (v) { try { if (v) localStorage.setItem(K_DEV, v); else localStorage.removeItem(K_DEV); } catch (er) {} refr(v === 'lock' ? 'اتقفلت الدروس على الجهاز ده ✓ (أول درسين بس مجانًا)' : 'اتفتحت كل الدروس على الجهاز ده ✓'); };
+      document.getElementById('dvDLock').onclick = function () { setDev('lock'); };
+      document.getElementById('dvDOpen').onclick = function () { setDev('open'); };
+      document.getElementById('dvReset').onclick = function () {
+        if (!confirm('تقفلي الدروس على الجهاز ده وترجّعيه مجاني؟ (لو الجهاز مشترك فعلًا على السيرفر، الاشتراك نفسه بيتلغي من لوحة «الاشتراكات»)')) return;
+        try { localStorage.removeItem(K_ENT); localStorage.removeItem(K_TOK); } catch (er) {}
+        var t = document.getElementById('dvTxt'); if (t) t.innerHTML = devStatus();
+        var sv = document.getElementById('dvSrv'); if (sv) sv.innerHTML = '';
+        alert('اتعمل ✓ الجهاز ده رجع مجاني.');
+      };
+    } catch (er) {}
+  }
+  try { new MutationObserver(injectStatus).observe(document.getElementById('app') || document.body, { childList: true, subtree: false }); } catch (e) {}
+  injectStatus();
 
   /* مزامنة عند فتح اللعبة وعند الرجوع للتطبيق */
   syncMe();
