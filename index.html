@@ -3294,7 +3294,7 @@ home();
       }
     });
   }
-  function plans() { return (CFG && CFG.plans) || { m: { t: 'الاشتراك الشهري', price: 39, days: 30 }, y: { t: 'الاشتراك السنوي', price: 299, days: 365 } }; }
+  function plans() { return (CFG && CFG.plans) || { m: { t: 'الاشتراك الشهري', price: 39, days: 30 }, y: { t: 'اشتراك الترم', price: 299, days: 120 } }; }
 
   // أرقام الدفع بتيجي من السيرفر بس — مفيش تعديل من الرابط ولا من الجهاز
   window.walletNum = function () { return (CFG && CFG.wallet) || ''; };
@@ -3468,18 +3468,24 @@ home();
   /* ============================================================
      👑 تبويب الاشتراكات في لوحة المعلّمة
      ============================================================ */
+  window.sbWSt = function () {
+    var c = document.getElementById('sbWS'), t = document.getElementById('sbWSt'); if (!c || !t) return;
+    t.textContent = c.checked ? '🟢 المحفظة ظاهرة للطلبة (لو فيه رقم)' : '🔴 المحفظة مخفية عن الطلبة';
+    t.style.background = c.checked ? '#c8f7d4' : '#ffcdd2'; t.style.color = c.checked ? '#1b5e20' : '#b71c1c';
+  };
   window.admSubs2 = function (box) {
     box.innerHTML = '<div class="card" style="box-shadow:none;border:2px dashed #cbb8ec">' +
       '<div id="sbSum"><p class="note">جاري التحميل...</p></div>' +
       '<h3 style="margin:8px 0 2px">💳 إعدادات الدفع والأسعار</h3>' +
       '<p class="note" style="margin:2px 0">الأرقام دي بتظهر للطلبة في صفحة العضوية الذهبية. غيّريها في أي وقت من هنا — بتتحدث عند كل الطلبة على طول. ولو عايزة تمسحي رقم: امسحيه من الخانة ودوسي حفظ.</p>' +
       '<p style="margin:6px 0"><label>رقم المحفظة (فودافون كاش وغيرها):<br><input id="sbW" dir="ltr" maxlength="16" placeholder="01XXXXXXXXX" style="' + inp('100%') + 'text-align:center"></label></p>' +
+      '<p style="margin:6px 0;text-align:center;background:#f6f2ff;color:#3a2260;border-radius:12px;padding:8px"><label style="cursor:pointer;color:#3a2260"><input id="sbWS" type="checkbox" style="width:22px;height:22px;vertical-align:middle" onchange="sbWSt()"> <b>إظهار رقم المحفظة للطلبة</b></label><br><b id="sbWSt" style="display:inline-block;margin:4px 0;padding:2px 12px;border-radius:10px;background:#ffcdd2;color:#b71c1c">🔴 المحفظة مخفية عن الطلبة</b><br><span class="note" style="color:#5a4580">مقفول = الطلبة مايشوفوش المحفظة خالص. يظهر بس لو شغّلتي الزرار وكتبتي رقم.</span></p>' +
       '<p style="margin:6px 0"><label>واتساب استلام لقطات التحويل (بالكود الدولي من غير +):<br><input id="sbWA" dir="ltr" maxlength="15" placeholder="201XXXXXXXXX" style="' + inp('100%') + 'text-align:center"></label></p>' +
-      '<p style="margin:6px 0;text-align:center">الشهري: <input id="sbPM" type="number" min="1" style="' + inp('70px') + '"> جنيه / <input id="sbDM" type="number" min="1" style="' + inp('60px') + '"> يوم &nbsp;•&nbsp; السنوي: <input id="sbPY" type="number" min="1" style="' + inp('70px') + '"> جنيه / <input id="sbDY" type="number" min="1" style="' + inp('60px') + '"> يوم</p>' +
+      '<p style="margin:6px 0;text-align:center">الشهري: <input id="sbPM" type="number" min="1" style="' + inp('70px') + '"> جنيه / <input id="sbDM" type="number" min="1" style="' + inp('60px') + '"> يوم &nbsp;•&nbsp; الترم: <input id="sbPY" type="number" min="1" style="' + inp('70px') + '"> جنيه / <input id="sbDY" type="number" min="1" style="' + inp('60px') + '"> يوم</p>' +
       '<p style="text-align:center"><button class="btn" id="sbSave">💾 حفظ</button> <button class="btn alt" id="sbClear">🗑️ مسح الرقمين</button></p><p id="sbMsg" class="note" style="text-align:center;font-weight:800"></p>' +
       '<h3 style="margin:10px 0 2px">🎟️ توليد كود تفعيل</h3>' +
       '<p class="note" style="margin:2px 0">بعد مراجعة لقطة التحويل على واتساب: ولّدي كود وابعتيه للطالب. الكود بيتربط <b>بحساب الطالب</b> (اسمه ورقمه) مش بجهازه، وبيشتغل لطالب واحد بس، وتقدري تلغيه في أي وقت.</p>' +
-      '<p style="margin:6px 0;text-align:center"><label>الخطة: <select id="sbPlan"><option value="m">شهري</option><option value="y">سنوي</option><option value="gift">هدية/مجاني</option></select></label> <label>الصف: <select id="sbGrade"><option value="any">أي صف</option><option value="g2">ثانية بكالوريا</option><option value="g1">أولى ثانوي</option></select></label> <label id="sbDaysW" style="display:none">الأيام: <input id="sbDays" type="number" min="1" max="3650" value="30" style="' + inp('60px') + '"></label></p>' +
+      '<p style="margin:6px 0;text-align:center"><label>الخطة: <select id="sbPlan"><option value="m">شهري</option><option value="y">ترم</option><option value="gift">هدية/مجاني</option></select></label> <label>الصف: <select id="sbGrade"><option value="any">أي صف</option><option value="g2">ثانية بكالوريا</option><option value="g1">أولى ثانوي</option></select></label> <label id="sbDaysW" style="display:none">الأيام: <input id="sbDays" type="number" min="1" max="3650" value="30" style="' + inp('60px') + '"></label></p>' +
       '<p style="margin:6px 0"><input id="sbNote" maxlength="120" placeholder="اسم الطالب / ملاحظة (اختياري)" style="' + inp('100%') + '"></p>' +
       '<p style="text-align:center"><button class="btn" id="sbGen">توليد الكود 🎟️</button></p><p id="sbCodeOut" style="text-align:center"></p>' +
       '<h3 style="margin:10px 0 2px">📋 الأكواد والمشتركون</h3>' +
@@ -3494,6 +3500,7 @@ home();
       m.style.color = '#4a148c'; m.textContent = 'جاري الحفظ...';
       L1.api('/api/admin/settings', {
         wallet: document.getElementById('sbW').value,
+        walletShow: document.getElementById('sbWS').checked,
         wa: document.getElementById('sbWA').value,
         plans: {
           m: { price: +document.getElementById('sbPM').value, days: +document.getElementById('sbDM').value },
@@ -3505,7 +3512,7 @@ home();
       });
     };
     document.getElementById('sbClear').onclick = function () {
-      document.getElementById('sbW').value = ''; document.getElementById('sbWA').value = '';
+      document.getElementById('sbW').value = ''; document.getElementById('sbWS').checked = false; document.getElementById('sbWA').value = '';
       document.getElementById('sbSave').click();
     };
     document.getElementById('sbGen').onclick = function () {
@@ -3526,12 +3533,13 @@ home();
     };
     document.getElementById('sbReload').onclick = load;
 
-    function planT(k) { return k === 'm' ? 'شهري' : k === 'y' ? 'سنوي' : 'هدية'; }
+    function planT(k) { return k === 'm' ? 'شهري' : k === 'y' ? 'ترم' : 'هدية'; }
     function load() {
       L1.api('/api/admin/subs', undefined, true).then(function (r) {
         if (r.status !== 200 || !r.data) { document.getElementById('sbSum').innerHTML = '<p class="note">مفيش اتصال.</p>'; return; }
         var d = r.data, c = d.counts || {}, st = d.settings || {};
         document.getElementById('sbW').value = st.wallet || '';
+        document.getElementById('sbWS').checked = !!st.walletShow; window.sbWSt();
         document.getElementById('sbWA').value = st.wa || '';
         document.getElementById('sbPM').value = (st.plans && st.plans.m.price) || 39;
         document.getElementById('sbDM').value = (st.plans && st.plans.m.days) || 30;
@@ -3541,7 +3549,7 @@ home();
           '<span class="bj-badge">👑 فعّال: ' + Ar(c.active || 0) + '</span>' +
           '<span class="bj-badge off">⛔ منتهي: ' + Ar(c.expired || 0) + '</span>' +
           '<span class="bj-badge">🗓️ شهري: ' + Ar(c.m || 0) + '</span>' +
-          '<span class="bj-badge">📅 سنوي: ' + Ar(c.y || 0) + '</span>' +
+          '<span class="bj-badge">📅 ترم: ' + Ar(c.y || 0) + '</span>' +
           '<span class="bj-badge gold">🎁 هدايا: ' + Ar(c.gift || 0) + '</span></div>';
         var now = Date.now();
         var codes = (d.codes || []).map(function (k, i) {
@@ -3984,26 +3992,67 @@ home();
 })();
 
 </script>
-<script>
-/* ===== نسخة الرابط العام للطلبة: بدون تسجيل ولا اشتراكات ولا أدوات معلّمة =====
-   تُحمَّل أخيرة. أول درسين بس مفتوحين (SUB_FREE)، وباقي الدروس مقفولة
-   برسالة لطيفة «هتتفتح قريبًا» من غير أي واجهة دفع.
-   التقدم محلي على الجهاز فقط. مزامنة الأسئلة من السيرفر (قراءة) تفضل شغالة. */
-(function () {
 
-  /* 1) الاشتراك غير مفعّل: isOpenW تفتح أول درسين بس */
+<script>
+/* ===== نسخة الرابط العام للطلبة + صفحة العضوية الذهبية (واتساب) =====
+   بدون تسجيل ولا حسابات ولا دفع أونلاين. التواصل مع ميس سالي على واتساب.
+   رقم الواتساب/المحفظة/إظهار المحفظة بتتغير من لوحة المعلّمة (من السيرفر). */
+(function () {
+  var APIB = (typeof API_BASE !== 'undefined' && API_BASE) || '';
+  var CF = null;
+  try { var c0 = JSON.parse(localStorage.getItem('gq_gsub') || 'null'); if (c0) CF = c0; } catch (e) {}
+  function getCfg() {
+    return fetch(APIB + '/api/sub/info', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (d) {
+      if (d && d.ok) { CF = { wa: d.wa || '', wallet: d.wallet || '', plans: d.plans }; try { localStorage.setItem('gq_gsub', JSON.stringify(CF)); } catch (e) {} }
+    }).catch(function () {});
+  }
+  function PL() { return (CF && CF.plans) || { m: { t: 'الاشتراك الشهري', price: 39, days: 30 }, y: { t: 'اشتراك الترم', price: 299, days: 120 } }; }
+  function eh(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
+
   window.subActive = function () { return false; };
 
-  /* 2) رسالة الدروس المقفولة — لطيفة ومن غير أي دفع */
   function soonModal() {
     try { snd('part'); } catch (e) {}
     var old = document.querySelector('.bj-modal'); if (old) old.remove();
     var d = document.createElement('div'); d.className = 'bj-modal';
-    d.innerHTML = '<div class="bj-mcard"><div style="font-size:46px">🌟</div><h2 style="margin:4px 0">الدرس ده هيتفتح قريبًا يا عبقري!</h2><p>خلّص الدروس المفتوحة الأول، واسأل ميس سالي عن باقي الدروس ❤️</p><p><button class="btn" onclick="this.closest(\'.bj-modal\').remove()">تمام</button></p></div>';
+    d.innerHTML = '<div class="bj-mcard"><div style="font-size:46px">👑</div><h2 style="margin:4px 0">الدرس ده في العضوية الذهبية</h2><p>أول درسين مفتوحين للكل. وباقي الدروس بتتفتح بالعضوية الذهبية — اشترك بسهولة وكلّم ميس سالي على واتساب.</p><p style="text-align:center"><button class="btn" id="gsGo">👑 شوف العضوية الذهبية</button> <button class="btn alt" id="gsX">تمام</button></p></div>';
     document.body.appendChild(d);
+    d.querySelector('#gsX').onclick = function () { d.remove(); };
+    d.querySelector('#gsGo').onclick = function () { d.remove(); window.subPage(); };
   }
   window.lockModal = soonModal;
-  window.subPage = soonModal;
+
+  window.subPage = function () {
+    try { snd('part'); } catch (e) {}
+    try { sv(); } catch (e) {}
+    S.pg = 'sub'; try { clearInterval(S.iv); } catch (e) {}
+    S.onTO = null;
+    app.innerHTML = '';
+    window.scrSub();
+    window.scrollTo(0, 0);
+    getCfg().then(function () { if (S.pg === 'sub') { window.scrSub(); } });
+  };
+
+  window.scrSub = function () {
+    var g = GRADES[S.grade].t, P = PL();
+    var wa = (CF && CF.wa) || '', wallet = (CF && CF.wallet) || '';
+    var waText = 'سلام يا ميس سالي! أنا (اكتب اسمك هنا) — طالب في ' + g + ' وعايز أشترك في العضوية الذهبية.';
+    var waLink = wa ? 'https://wa.me/' + wa + '?text=' + encodeURIComponent(waText) : '';
+    var planCard = function (k) {
+      var p = P[k];
+      return '<div class="sub-plan' + '">' + '<h3 style="margin:8px 0 2px">' + eh(p.t) + '</h3><div class="sub-price">' + A(p.price) + ' <small>جنيه</small></div><p style="margin:4px 0">' + A(p.days) + ' يوم • كل دروس وألعاب «' + g + '»</p></div>';
+    };
+    var walletBlock = wallet ? '<p style="text-align:center;margin:8px 0">💳 رقم المحفظة للتحويل: <b dir="ltr" style="font-size:1.15em">' + eh(wallet) + '</b></p>' : '';
+    app.innerHTML = '<p style="margin:0 0 6px"><button class="btn alt" onclick="backHome()" title="القائمة الرئيسية" aria-label="القائمة الرئيسية">🏠</button> <button class="btn alt" onclick="backHome()">◀ رجوع</button></p>' +
+      '<div class="card bj-card"><h2 style="text-align:center;margin:4px 0">👑 العضوية الذهبية</h2>' +
+      '<div class="sub-status">أنت دلوقتي على النسخة المجانية: أول درسين مفتوحين بكل الألعاب.</div>' +
+      '<div class="sub-plans">' + planCard('m') + planCard('y') + '</div>' +
+      '<div class="card" id="subHow"><h3 style="margin-top:4px">📲 اشترك إزاي؟</h3>' +
+      '<p style="margin:4px 0">كلّم ميس سالي على واتساب وهي هتفتحلك كل الدروس.</p>' + walletBlock +
+      (waLink ? '<p style="text-align:center;margin:10px 0"><a class="btn" id="gsWA" style="text-decoration:none;display:inline-block;background:linear-gradient(180deg,#43e07a,#1faa4f);color:#fff;font-size:1.1em" target="_blank" rel="noopener" href="' + waLink + '">🟢 كلّم ميس سالي على واتساب</a></p>'
+        : '<p class="note" style="text-align:center">رقم التواصل هيتحدد قريبًا — اسأل ميس سالي.</p>') +
+      '</div></div>';
+  };
 
   /* 3) لا شاشة تسجيل */
   window.regOpen = function () {};
@@ -4023,8 +4072,8 @@ home();
     var h = '';
     if (S.mode == 'solo') h += '<label>✍️ اسم البطل (يظهر على الشهادة)<input id="nm" maxlength="30" value="' + esc(S.name) + '" placeholder="اكتب اسمك"></label>';
     else {
-      h += '<div>👥 عدد الفرق: ' + [2, 3, 4].map(function (n) { return '<button class="sm ' + (S.tc == n ? 'on' : '') + '" onclick="setTc(' + n + ')">' + Ar(n) + '</button>'; }).join(' ') + '</div><div class="tns">' + [].concat(Array(S.tc)).map(function (_, i) { return '<input class="tn" maxlength="20" value="' + esc(S.tn[i] || 'الفريق ' + Ar(i + 1)) + '">'; }).join('') + '</div>';
-      h += '<div class="note" style="margin:6px 0 2px">أسماء أعضاء كل فريق (اختياري، افصل بينهم بفاصلة «،»):</div><div class="tns">' + [].concat(Array(S.tc)).map(function (_, i) { return '<input class="tmb" maxlength="60" placeholder="أعضاء الفريق ' + Ar(i + 1) + '" value="' + esc(S.tm[i] || '') + '">'; }).join('') + '</div>';
+      h += '<div>👥 عدد الفرق: ' + [2, 3, 4].map(function (n) { return '<button class="sm ' + (S.tc == n ? 'on' : '') + '" onclick="setTc(' + n + ')">' + A(n) + '</button>'; }).join(' ') + '</div><div class="tns">' + [].concat(Array(S.tc)).map(function (_, i) { return '<input class="tn" maxlength="20" value="' + esc(S.tn[i] || 'الفريق ' + A(i + 1)) + '">'; }).join('') + '</div>';
+      h += '<div class="note" style="margin:6px 0 2px">أسماء أعضاء كل فريق (اختياري، افصل بينهم بفاصلة «،»):</div><div class="tns">' + [].concat(Array(S.tc)).map(function (_, i) { return '<input class="tmb" maxlength="60" placeholder="أعضاء الفريق ' + A(i + 1) + '" value="' + esc(S.tm[i] || '') + '">'; }).join('') + '</div>';
     }
     return h;
   };
@@ -4042,27 +4091,9 @@ home();
           var p = btns[i].closest('p');
           var t = card || p || btns[i];
           if (t && t.parentNode) t.parentNode.removeChild(t);
-        } else if (oc.indexOf('subPage') !== -1) {
-          var res = btns[i].closest('.res');
-          if (res) {
-            var note = document.createElement('span');
-            note.className = 'note';
-            note.style.cssText = 'display:block;margin:6px 0;font-weight:700';
-            note.textContent = '🔒 باقي الدروس هتتفتح قريبًا — اسأل ميس سالي 🌟';
-            btns[i].parentNode.replaceChild(note, btns[i]);
-          } else if (btns[i].parentNode) {
-            btns[i].parentNode.removeChild(btns[i]);
-          }
-        } else if (oc.indexOf('admOpen') !== -1 || oc.indexOf('tGate') !== -1) {
+                } else if (oc.indexOf('admOpen') !== -1 || oc.indexOf('tGate') !== -1) {
           btns[i].parentNode && btns[i].parentNode.removeChild(btns[i]);
         }
-      }
-      /* ملاحظات الشاشات اللي بتتكلم عن العضوية — نخليها بصياغة «هتتفتح قريبًا» */
-      var notes = app.querySelectorAll('.note');
-      for (var j = 0; j < notes.length; j++) {
-        var t = notes[j].textContent || '';
-        if (t.indexOf('بالعضوية الذهبية') !== -1) notes[j].textContent = '🔒 دروس النطاق ده هتتفتح قريبًا — اسأل ميس سالي 🌟';
-        else if (t.indexOf('المتاح مجانًا') !== -1) notes[j].textContent = 'المتاح دلوقتي: أول درسين بس — أسئلة النطاق ده هتكون منهم.';
       }
     } catch (e) {}
   }
@@ -4084,6 +4115,17 @@ home();
       '<div class="card" style="text-align:center"><div style="font-size:52px">🚀</div><h3>المجتمع هيشتغل قريبًا إن شاء الله!</h3><p>هنا هتقدر تتنافس مع أصحابك وتشوف ترتيبك بينهم 🏆<br>استنّونا — اسأل ميس سالي ❤️</p></div>';
     window.scrollTo(0, 0);
   };
+
+  /* دخول المعلّمة المخفي: ٥ ضغطات سريعة على سطر «إعداد ميس سالى» — مفيش أي زر ظاهر للطلبة، والدخول بكلمة السر */
+  var tapN = 0, tapT = 0;
+  document.addEventListener('click', function (ev) {
+    var el = ev.target; if (!el || !el.closest) return;
+    var box = el.closest('p,div,small,span,footer');
+    var tx = box ? (box.textContent || '') : '';
+    if (tx.indexOf('إعداد ميس سالى') === -1 || tx.length > 80) return;
+    var t = Date.now(); tapN = (t - tapT < 1500) ? tapN + 1 : 1; tapT = t;
+    if (tapN >= 5) { tapN = 0; try { window.admOpen(); } catch (e) {} }
+  }, true);
 })();
 
 </script>

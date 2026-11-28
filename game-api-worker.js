@@ -310,10 +310,10 @@ async function adminExport(req, env) {
 
 /* ---------------- المرحلة الثانية: العضوية الذهبية + نافس صديقك ---------------- */
 const SUB_DEFAULTS = {
-  wallet: '', wa: '',
+  wallet: '', wa: '', walletShow: false,
   plans: {
     m: { t: 'الاشتراك الشهري', price: 39, days: 30 },
-    y: { t: 'الاشتراك السنوي', price: 299, days: 365 }
+    y: { t: 'اشتراك الترم', price: 299, days: 120 }
   }
 };
 async function subCfg(env) {
@@ -322,7 +322,7 @@ async function subCfg(env) {
   try {
     const c = JSON.parse(v);
     return {
-      wallet: c.wallet || '', wa: c.wa || '',
+      wallet: c.wallet || '', wa: c.wa || '', walletShow: !!c.walletShow,
       plans: {
         m: Object.assign({}, SUB_DEFAULTS.plans.m, (c.plans && c.plans.m) || {}),
         y: Object.assign({}, SUB_DEFAULTS.plans.y, (c.plans && c.plans.y) || {})
@@ -332,7 +332,7 @@ async function subCfg(env) {
 }
 async function subInfo(env) {
   const c = await subCfg(env);
-  return j({ ok: true, wallet: c.wallet, wa: c.wa, plans: c.plans, free: { g1: [0, 1], g2: [0, 1] } });
+  return j({ ok: true, wallet: (c.walletShow ? c.wallet : ''), wa: c.wa, plans: c.plans, free: { g1: [0, 1], g2: [0, 1] } });
 }
 function subOf(st) {
   const until = Number(st.sub_until || 0);
@@ -425,6 +425,7 @@ async function adminSettings(req, env) {
   const cfg = await subCfg(env);
   const wallet = s(b.wallet, 20).replace(/[^0-9+]/g, '');
   const wa = s(b.wa, 20).replace(/[^0-9]/g, '');
+  const walletShow = b.walletShow === undefined ? !!cfg.walletShow : !!b.walletShow;
   const plans = cfg.plans;
   for (const k of ['m', 'y']) {
     if (b.plans && b.plans[k]) {
@@ -435,8 +436,8 @@ async function adminSettings(req, env) {
       if (p.t) plans[k].t = s(p.t, 40);
     }
   }
-  await setMeta(env, 'subcfg', JSON.stringify({ wallet, wa, plans }));
-  return j({ ok: true, settings: { wallet, wa, plans } });
+  await setMeta(env, 'subcfg', JSON.stringify({ wallet, wa, walletShow, plans }));
+  return j({ ok: true, settings: { wallet, wa, walletShow, plans } });
 }
 /* ---------------- نافس صديقك ---------------- */
 async function chCreate(req, env) {
