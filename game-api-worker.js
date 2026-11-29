@@ -97,13 +97,14 @@ async function auth(req, env, role) {
 }
 
 /* ---------- public: question bank overlay ---------- */
-async function bank(env, url) {
+async function bank(req, env, url) {
+  const ent = await lessonsEntitled(req, env);
   const grade = s(url.searchParams.get('grade') || 'g2', 4);
   const rows = await env.DB.prepare(
     'SELECT id,base_id,kind,world,lv,q,opts,ans,expl,cit,deleted,updated_at FROM qbank WHERE grade=? AND deleted=0 ORDER BY updated_at ASC'
   ).bind(grade).all();
   const dels = await env.DB.prepare('SELECT base_id,updated_at FROM qbank WHERE grade=? AND deleted=1 AND base_id IS NOT NULL').bind(grade).all();
-  const items = (rows.results || []).map(r => ({
+  const items = (rows.results || []).filter(r => ent || Number(r.world) < 2).map(r => ({
     id: r.id, baseId: r.base_id, kind: r.kind, w: r.world, lv: r.lv,
     q: r.q, opts: JSON.parse(r.opts || '[]'), ans: r.ans, expl: r.expl, cit: r.cit, upd: r.updated_at
   }));
@@ -684,6 +685,40 @@ async function adminSubTransfer(req, env) {
   return j({ ok: true, until });
 }
 
+
+/* ---------- الدروس المقفولة: الأسئلة بتتسلّم من السيرفر لمشترك نشط (أو ميس سالي) فقط ---------- */
+const SEED_HASH = 'b7a997d14dfc499e0a77af99b73c3496844c625e5554e6ef55518a977d39e827';
+async function lessonsEntitled(req, env) {
+  const a = await auth(req, env, null);
+  if (!a) return false;
+  if (a.role === 'admin') return true;
+  if (a.role !== 'student') return false;
+  const st = await env.DB.prepare('SELECT sub_until FROM students WHERE id=? AND deleted=0').bind(a.ref).first();
+  return !!st && Number(st.sub_until || 0) + 86400000 > now(); /* يوم سماح */
+}
+async function lessonsGet(req, env, url) {
+  if (!(await rate(env, req, 'lessons', 120))) return j({ ok: false, error: 'rate' }, 429);
+  if (!(await lessonsEntitled(req, env))) return j({ ok: false, error: 'locked' }, 403);
+  const g = url.searchParams.get('grade') || '', w = url.searchParams.get('w');
+  if (!['g1', 'g2'].includes(g)) return j({ ok: false, error: 'grade' }, 400);
+  if (w == null) {
+    const man = await meta(env, 'lessons:manifest');
+    return j({ ok: true, grade: g, manifest: man ? JSON.parse(man)[g] || {} : {} });
+  }
+  if (!/^\d{1,2}$/.test(w)) return j({ ok: false, error: 'w' }, 400);
+  const v = await meta(env, 'lesson:' + g + ':' + w);
+  if (!v) return j({ ok: false, error: 'none' }, 404);
+  return new Response(v, { status: 200, headers: Object.assign({ 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }, CORS) });
+}
+async function lessonsSeed(req, env) {
+  const tk = req.headers.get('x-seed') || '';
+  if (!tk || (await sha256hex(tk)) !== SEED_HASH) return j({ ok: false, error: 'seed' }, 403);
+  const b = await req.json().catch(() => null);
+  if (!b || !/^(g1|g2):\d{1,2}$/.test(b.k || '') && b.k !== 'manifest' || typeof b.v !== 'string') return j({ ok: false, error: 'bad' }, 400);
+  await setMeta(env, b.k === 'manifest' ? 'lessons:manifest' : 'lesson:' + b.k, b.v);
+  return j({ ok: true, k: b.k, n: b.v.length });
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
@@ -692,9 +727,8 @@ export default {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
     try {
       if (p === '/' || p === '/api') return j({ ok: true, service: 'tahadi-api', v: 1, at: now() });
-      if (p === '/api/bank' && req.method === 'GET') return await bank(env, url);
-      if (p === '/api/reg' && req.method === 'POST') return await reg(req, env, false);
-      if (p === '/api/login' && req.method === 'POST') return await reg(req, env, true);
+      if (p === '/api/bank' && req.method === 'GET') return await bank(req, env, url);
+      if ((p === '/api/reg' || p === '/api/login') && req.method === 'POST') return j({ ok: false, error: 'retired' }, 410);
       if (p === '/api/me' && req.method === 'GET') return await me(req, env);
       if (p === '/api/prog' && req.method === 'POST') return await prog(req, env);
       if (p === '/api/sub/info' && req.method === 'GET') return await subInfo(env);
@@ -702,6 +736,8 @@ export default {
       if (p === '/api/sub/activate' && req.method === 'POST') return await subActivate(req, env);
       if (p === '/api/sub/device' && req.method === 'POST') return await subDevice(req, env);
       if (p === '/api/sub/me' && req.method === 'GET') return await subMe(req, env);
+      if (p === '/api/lessons' && req.method === 'GET') return await lessonsGet(req, env, url);
+      if (p === '/api/lessons/seed' && req.method === 'POST') return await lessonsSeed(req, env);
       if (p === '/api/sub/request' && req.method === 'POST') return await subRequest(req, env);
       if (p === '/api/sub/redeem' && req.method === 'POST') return await subRedeem(req, env);
       if (p === '/api/challenge/create' && req.method === 'POST') return await chCreate(req, env);
