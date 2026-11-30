@@ -537,6 +537,7 @@ async function subRequest(req, env) {
   const name = s(b.name, 40);
   await env.DB.prepare('INSERT INTO sub_requests(id,student_id,scode,name,plan,price,days,status,created_at) VALUES(?,?,?,?,?,?,?,?,?)')
     .bind(id, st.id, st.scode, name, plan, p.price, p.days, 'pending', now()).run();
+  try { const pn = pushNotify(env).catch(() => []); if (globalThis.__ctx && globalThis.__ctx.waitUntil) globalThis.__ctx.waitUntil(pn); } catch (e) {}
   return j({ ok: true, request: { id, status: 'pending', plan, price: p.price, days: p.days, created_at: now() } });
 }
 async function redFailKey(sid) { return 'redfail|' + sid + '|' + Math.floor(now() / 3600000); }
@@ -719,8 +720,60 @@ async function lessonsSeed(req, env) {
   return j({ ok: true, k: b.k, n: b.v.length });
 }
 
+
+/* ---------- إشعار الموبايل (Web Push بدون محتوى) لما يجي طلب اشتراك جديد ---------- */
+function b64uToBuf(x) { x = x.replace(/-/g, '+').replace(/_/g, '/'); while (x.length % 4) x += '='; const b = atob(x); const u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
+async function vapidKeys(env) {
+  let v = await meta(env, 'push:vapid');
+  if (v) return JSON.parse(v);
+  const kp = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+  const priv = await crypto.subtle.exportKey('jwk', kp.privateKey);
+  const pub = new Uint8Array(await crypto.subtle.exportKey('raw', kp.publicKey));
+  const o = { priv, pub: b64url(pub) };
+  await setMeta(env, 'push:vapid', JSON.stringify(o));
+  return o;
+}
+async function pushSubs(env) { try { return JSON.parse((await meta(env, 'push:subs')) || '[]'); } catch (e) { return []; } }
+async function pushSendOne(env, endpoint, keys) {
+  const u = new URL(endpoint);
+  const key = await crypto.subtle.importKey('jwk', keys.priv, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+  const enc = new TextEncoder();
+  const h = b64url(enc.encode(JSON.stringify({ typ: 'JWT', alg: 'ES256' })));
+  const pl = b64url(enc.encode(JSON.stringify({ aud: u.origin, exp: Math.floor(now() / 1000) + 12 * 3600, sub: 'https://sally-history-journey.pages.dev' })));
+  const sig = new Uint8Array(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, enc.encode(h + '.' + pl)));
+  const jwt = h + '.' + pl + '.' + b64url(sig);
+  const r = await fetch(endpoint, { method: 'POST', headers: { Authorization: 'vapid t=' + jwt + ', k=' + keys.pub, TTL: '86400', Urgency: 'high', 'Content-Length': '0' } });
+  return r.status;
+}
+async function pushNotify(env) {
+  const subs = await pushSubs(env); if (!subs.length) return [];
+  const keys = await vapidKeys(env); const out = []; const keep = [];
+  for (const sb of subs) {
+    let st = 0; try { st = await pushSendOne(env, sb.endpoint, keys); } catch (e) { st = -1; }
+    out.push(st);
+    if (st !== 404 && st !== 410) keep.push(sb);
+  }
+  if (keep.length !== subs.length) await setMeta(env, 'push:subs', JSON.stringify(keep));
+  return out;
+}
+async function pushAdmin(req, env, p) {
+  if (p === '/api/admin/push/key' && req.method === 'GET') { const k = await vapidKeys(env); return j({ ok: true, pub: k.pub, n: (await pushSubs(env)).length }); }
+  if (p === '/api/admin/push/sub' && req.method === 'POST') {
+    const b = await body(req); const ep = s(b.endpoint, 600);
+    if (!/^https:\/\//.test(ep)) return j({ ok: false, error: 'endpoint' }, 400);
+    let subs = (await pushSubs(env)).filter(x => x.endpoint !== ep); subs.push({ endpoint: ep, at: now() }); subs = subs.slice(-5);
+    await setMeta(env, 'push:subs', JSON.stringify(subs)); return j({ ok: true, n: subs.length });
+  }
+  if (p === '/api/admin/push/unsub' && req.method === 'POST') {
+    const b = await body(req); const ep = s(b.endpoint, 600);
+    const subs = (await pushSubs(env)).filter(x => x.endpoint !== ep); await setMeta(env, 'push:subs', JSON.stringify(subs)); return j({ ok: true, n: subs.length });
+  }
+  if (p === '/api/admin/push/test' && req.method === 'POST') { return j({ ok: true, results: await pushNotify(env) }); }
+  return null;
+}
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
+    globalThis.__ctx = ctx;
     const url = new URL(req.url);
     let p = url.pathname.replace(/\/+$/, '');
     if (p === '') p = '/';
@@ -749,6 +802,7 @@ export default {
         if (p === '/api/admin/login' && req.method === 'POST') return await adminLogin(req, env);
         const a = await auth(req, env, 'admin');
         if (!a) return j({ ok: false, error: 'auth' }, 401);
+        if (p.startsWith('/api/admin/push/')) { const pr = await pushAdmin(req, env, p); if (pr) return pr; }
         if (p === '/api/admin/pw' && req.method === 'POST') return await adminPw(req, env);
         if (p === '/api/admin/state' && req.method === 'GET') return await adminState(req, env);
         if (p === '/api/admin/q' && req.method === 'POST') return await adminQ(req, env);

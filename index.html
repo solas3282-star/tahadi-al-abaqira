@@ -270,9 +270,8 @@ a.banner-btn:focus-visible{outline:3px solid #ffd23f;outline-offset:2px}
 @keyframes cmIn{from{opacity:0;transform:translate(-50%,10px)}to{opacity:1;transform:translate(-50%,0)}}
 @media(prefers-reduced-motion:reduce){.cm-bar>i,.cm-fc,.cm-toast{transition:none;animation:none}}
 </style>
-</head>
-<body>
-<div id="app"></div>
+<link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="theme-color" content="#2f1671"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="تحدي العباقرة"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"></head>
+<body><div id="app"></div>
 <script>
 const OLD=[
 {n:'بناء الدولة المصرية واستمرارها عبر التاريخ',ic:'🏛️',c:'#b8860b',q:[
@@ -3013,17 +3012,31 @@ home();
 
 </script>
 <script>
-/* ===== صوت نقرة موحّد لكل أزرار اللعبة (نفس صوت «tick» الموجود، ويحترم الكتم). صوت صح/غلط بيتشغل بعده زي ما هو ===== */
+/* ===== صوت نقرة موحّد لكل أزرار اللعبة (نفس صوت «tick» الموجود، ويحترم الكتم). صوت صح/غلط بيتشغل بعده زي ما هو.
+   + فك قفل الصوت في المتصفح من أول لمسة (الموبايل بيمنع الصوت قبل أول ضغطة «حقيقية») ===== */
 (function(){
   var SEL='button,.btn,.wc,.sm,[role="button"],a.banner-btn,.seg button,.opt';
-  var d=null;
   function elOf(e){return e.target&&e.target.closest?e.target.closest(SEL):null}
-  document.addEventListener('pointerdown',function(e){d={x:e.clientX,y:e.clientY,el:elOf(e)}},true);
-  document.addEventListener('pointerup',function(e){
-    var s0=d; d=null; if(!s0||!s0.el)return;
-    var el=elOf(e); if(!el||el!==s0.el||el.disabled)return;
-    if(el.classList.contains('gg-card')||el.closest('.gg-card'))return;   /* كروت الصفوف ليها نقرتها الخاصة عند الضغط */
-    if(Math.abs(e.clientX-s0.x)>10||Math.abs(e.clientY-s0.y)>10)return;   /* سحب/تمرير مش نقرة */
+  function unlock(){
+    try{
+      if(!AC){AC=new(window.AudioContext||window.webkitAudioContext)();var c=AC.createDynamicsCompressor();MG=AC.createGain();MG.gain.value=2.2;MG.connect(c);c.connect(AC.destination)}
+      if(AC.state!=='running')AC.resume();
+      var b=AC.createBuffer(1,1,22050),s=AC.createBufferSource();s.buffer=b;s.connect(AC.destination);s.start(0);
+    }catch(e){}
+  }
+  var lateTick=false;
+  document.addEventListener('pointerdown',function(e){
+    var el=elOf(e); if(!el)return;
+    unlock();
+    /* لو الصوت لسه مقفول لحظة أول لمسة، كرت الصف هيصمت: نعيد النقرة عند الـclick */
+    lateTick=!!(el.classList.contains('gg-card')||el.closest('.gg-card'))&&AC&&AC.state!=='running';
+  },true);
+  ['touchend','keydown'].forEach(function(ev){document.addEventListener(ev,unlock,true)});
+  document.addEventListener('click',function(e){
+    var el=elOf(e); if(!el||el.disabled)return;
+    unlock();
+    var card=el.classList.contains('gg-card')||el.closest('.gg-card');
+    if(card){ if(lateTick){lateTick=false;try{if(typeof snd==='function')snd('tick')}catch(er){}} return; }  /* الكارت له نقرته الخاصة عند الضغط */
     try{if(typeof snd==='function')snd('tick')}catch(er){}
   },true);
 })();
@@ -3379,6 +3392,15 @@ home();
     return st + '<br><small>توكن الجهاز: ' + (tok() ? 'موجود' : 'مفيش') + '</small><span id="dvSrv"></span>' +
       '<br><small>وضع الجهاز: ' + (dev() === 'open' ? '🔓 مفتوح يدويًا' : dev() === 'lock' ? '🔒 مقفول يدويًا' : 'عادي') + '</small>';
   }
+  function paintLk() {
+    try {
+      var e = ent(), on = dev() === 'open' ? true : dev() === 'lock' ? false : (Number(e.until || 0) > Date.now());
+      var o = document.getElementById('dvDOpen'), l = document.getElementById('dvDLock'); if (!o || !l) return;
+      var lit = function (b, glow) { b.style.opacity = '1'; b.style.filter = 'none'; b.style.transform = 'scale(1.08)'; b.style.boxShadow = '0 0 0 3px #fff, 0 0 18px 6px ' + glow; b.style.transition = 'all .2s'; };
+      var dim = function (b) { b.style.opacity = '.35'; b.style.filter = 'grayscale(.6)'; b.style.transform = 'scale(.95)'; b.style.boxShadow = 'none'; b.style.transition = 'all .2s'; };
+      if (on) { lit(o, 'rgba(102,187,106,.95)'); dim(l); } else { lit(l, 'rgba(255,82,82,.95)'); dim(o); }
+    } catch (er) {}
+  }
   function injectStatus() {
     try {
       var host = document.getElementById('app'); if (!host) return;
@@ -3394,16 +3416,16 @@ home();
         '<button class="sm" id="dvDLock" style="background:#fdecea;border:2px solid #e57373;color:#b71c1c;font-weight:800">🔒 قفل الدروس</button> ' +
         '<button class="sm" id="dvDOpen" style="background:#e8f5e9;border:2px solid #66bb6a;color:#1b5e20;font-weight:800">🔓 فتح الدروس</button>' +
         '<div id="dvMsg" class="note" style="margin-top:4px"></div></div>';
-      host.insertBefore(d, host.firstChild);
+      host.insertBefore(d, host.firstChild); paintLk();
       if (tok()) call('/api/sub/me', 'GET', null, true).then(function (m) { var el = document.getElementById('dvSrv'); if (el && m && m.ok) el.innerHTML = '<br><small>السيرفر: ' + (m.active ? 'الجهاز ده مشترك فعلًا' : 'الجهاز ده مش مشترك') + '</small>'; }).catch(function () {});
-      var refr = function (m) { var t = document.getElementById('dvTxt'); if (t) t.innerHTML = devStatus(); var x = document.getElementById('dvMsg'); if (x && m) x.textContent = m; try { if (document.querySelector('.worlds') && typeof window.home === 'function') window.home(); } catch (er) {} };
+      var refr = function (m) { var t = document.getElementById('dvTxt'); if (t) t.innerHTML = devStatus(); paintLk(); var x = document.getElementById('dvMsg'); if (x && m) x.textContent = m; try { if (document.querySelector('.worlds') && typeof window.home === 'function') window.home(); } catch (er) {} };
       var setDev = function (v) { try { if (v) localStorage.setItem(K_DEV, v); else localStorage.removeItem(K_DEV); } catch (er) {} refr(v === 'lock' ? 'اتقفلت الدروس على الجهاز ده ✓ (أول درسين بس مجانًا)' : 'اتفتحت كل الدروس على الجهاز ده ✓'); };
       document.getElementById('dvDLock').onclick = function () { setDev('lock'); };
       document.getElementById('dvDOpen').onclick = function () { setDev('open'); };
       document.getElementById('dvReset').onclick = function () {
         if (!confirm('تقفلي الدروس على الجهاز ده وترجّعيه مجاني؟ (لو الجهاز مشترك فعلًا على السيرفر، الاشتراك نفسه بيتلغي من لوحة «الاشتراكات»)')) return;
         try { localStorage.removeItem(K_ENT); localStorage.removeItem(K_TOK); } catch (er) {}
-        var t = document.getElementById('dvTxt'); if (t) t.innerHTML = devStatus();
+        var t = document.getElementById('dvTxt'); if (t) t.innerHTML = devStatus(); paintLk();
         var sv = document.getElementById('dvSrv'); if (sv) sv.innerHTML = '';
         alert('اتعمل ✓ الجهاز ده رجع مجاني.');
       };
@@ -3418,7 +3440,6 @@ home();
 })();
 
 </script>
-<!-- Cloudflare Pages Analytics --><script defer src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "f91d93a4d82e426ab97d33fc40142547"}'></script><!-- Cloudflare Pages Analytics -->
 
 <script>
 /* ===== الدروس المقفولة: الأسئلة بتنزل من السيرفر للمشترك النشط وتتخزن على الجهاز للّعب بدون إنترنت =====
@@ -3613,6 +3634,63 @@ home();
   boot();
 })();
 
+/* ===== تثبيت اللعبة كتطبيق + تنبيه الموبايل لميس سالي عند وصول طلب اشتراك ===== */
+(function () {
+  var API = 'https://tahadi-api.solas3282.workers.dev';
+  function atok() { try { return sessionStorage.getItem('gq_atok') || ''; } catch (e) { return ''; } }
+  function adm(path, body) {
+    return fetch(API + path, { method: body ? 'POST' : 'GET', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + atok() }, body: body ? JSON.stringify(body) : undefined, cache: 'no-store' })
+      .then(function (r) { return r.json().then(function (d) { d._s = r.status; return d; }); });
+  }
+  function u8(b64) { b64 = b64.replace(/-/g, '+').replace(/_/g, '/'); while (b64.length % 4) b64 += '='; var r = atob(b64), o = new Uint8Array(r.length); for (var i = 0; i < r.length; i++) o[i] = r.charCodeAt(i); return o; }
+  var swReg = null;
+  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+    window.addEventListener('load', function () { navigator.serviceWorker.register('/sw.js').then(function (r) { swReg = r; }).catch(function () {}); });
+  }
+  function supported() { return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window; }
+  function isIos() { return /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); }
+  function standalone() { return (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true; }
+  function getSub() { return navigator.serviceWorker.ready.then(function (r) { swReg = r; return r.pushManager.getSubscription(); }); }
+  function render(box) {
+    var st = document.getElementById('pushSt');
+    function set(html) { st.innerHTML = html; }
+    if (!supported()) {
+      set(isIos() && !standalone()
+        ? '📱 على الآيفون: افتحي اللعبة في Safari، دوسي زر المشاركة ثم «إضافة إلى الشاشة الرئيسية»، وافتحيها من الأيقونة وبعدها فعّلي التنبيه من هنا.'
+        : 'المتصفح ده مش بيدعم تنبيهات الموبايل. جرّبي Chrome على الأندرويد أو ضيفي اللعبة للشاشة الرئيسية على الآيفون.');
+      return;
+    }
+    if (Notification.permission === 'denied') { set('🔕 التنبيهات مقفولة من إعدادات المتصفح للموقع ده. افتحي إعدادات الموقع واسمحي بالإشعارات وارجعي.'); return; }
+    getSub().then(function (sub) {
+      if (sub) {
+        set('<span style="color:#7dffb0;font-weight:900;font-size:18px">🔔 تنبيه الموبايل شغّال على الجهاز ده ✓</span><br><button class="sm" id="pushTest" style="background:#e53935;border:3px solid #fff;color:#fff;font-weight:900;font-size:16px;padding:8px 14px;border-radius:12px">جرّبي تنبيه الآن</button> <button class="sm" id="pushOff" style="background:#fff;border:3px solid #e53935;color:#c62828;font-weight:900;font-size:16px;padding:8px 14px;border-radius:12px">إيقاف</button>');
+        document.getElementById('pushTest').onclick = function () { this.disabled = true; adm('/api/admin/push/test', {}).then(function (d) { document.getElementById('pushTest').disabled = false; alert(d && d.ok ? 'اتبعت التنبيه (' + JSON.stringify(d.results) + '). لو ما ظهرش خلال ثواني راجعي إعدادات الإشعارات.' : 'ماتبعتش. سجّلي دخول اللوحة تاني.'); }); };
+        document.getElementById('pushOff').onclick = function () { sub.unsubscribe().then(function () { return adm('/api/admin/push/unsub', { endpoint: sub.endpoint }); }).then(function () { render(box); }); };
+      } else {
+        set('<div style="color:#ff5252;font-size:17px;font-weight:900;margin-bottom:6px">لو عايزة إشعار على موبايلك لما طالب يطلب اشتراك:</div><button class="sm" id="pushOn" style="background:#e53935;border:3px solid #fff;color:#fff;font-weight:900;font-size:18px;padding:10px 16px;border-radius:12px">🔔 فعّلي تنبيه الموبايل لما يوصل طلب اشتراك</button>');
+        document.getElementById('pushOn').onclick = function () {
+          var b = this; b.disabled = true;
+          Notification.requestPermission().then(function (perm) {
+            if (perm !== 'granted') { b.disabled = false; render(box); return; }
+            return adm('/api/admin/push/key').then(function (k) {
+              if (!k || !k.ok) throw new Error('key');
+              return navigator.serviceWorker.ready.then(function (r) { return r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: u8(k.pub) }); });
+            }).then(function (sb) { return adm('/api/admin/push/sub', { endpoint: sb.endpoint }); }).then(function () { render(box); });
+          }).catch(function () { b.disabled = false; alert('ماقدرتش أفعّل التنبيه. اتأكدي إنك داخلة اللوحة وجرّبي تاني.'); });
+        };
+      }
+    });
+  }
+  setInterval(function () {
+    var sum = document.getElementById('sbReqSum');
+    if (!sum || document.getElementById('pushRow') || !atok()) return;
+    var d = document.createElement('div'); d.id = 'pushRow';
+    d.style.cssText = 'text-align:center;margin:10px 0;padding:12px;background:#2a1160;border:3px solid #ff1744;border-radius:14px;font-size:17px;font-weight:800;line-height:1.9;color:#ff5252;box-shadow:0 0 0 3px rgba(255,23,68,.3)';
+    d.innerHTML = '<div id="pushSt">...</div>';
+    sum.parentNode.insertBefore(d, sum); render(d);
+  }, 1200);
+})();
+
 </script>
-<!-- Cloudflare Pages Analytics --><script defer src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "f91d93a4d82e426ab97d33fc40142547"}'></script><!-- Cloudflare Pages Analytics --></body>
+</body>
 </html>
